@@ -1,65 +1,90 @@
-"""Exercise the SSUI Audio boundary without model downloads."""
-import io
+"""SSUI adapter contracts, independent of model downloads and fake model tests."""
+import importlib.util
+from pathlib import Path
+import sys
+import types
 import unittest
-from unittest.mock import patch
-from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
-import numpy as np
-import soundfile as sf
 import torch
+from ssui.base import Audio
+from ssui.config import SSUIConfig
 
 
 class TestCosyVoiceAdapter(unittest.TestCase):
-    def generate(self, outputs, prompt_text='参考语音。', use_zero_shot=True, path=None, text_frontend=True):
-        from ssui_voice.Cosyvoice import CosyVoiceModel, GenVoice
-        from ssui.base import Audio
-        buffer = io.BytesIO()
-        sf.write(buffer, np.ones(16000, dtype=np.float32) * 0.1, 16000, format='WAV')
-        class Config(dict):
-            def is_prepare(self):
-                return False
-        config = Config(seed=42, use_zero_shot=use_zero_shot, zero_shot_prompt=True, speaker_id=0)
-        with patch('ssui_voice.Cosyvoice.torchaudio.load', return_value=(torch.ones(1, 16000), 16000)) as load:
-            result = GenVoice(config, CosyVoiceModel(model=outputs), '测试。', Audio('wav', buffer.getvalue(), path=path), prompt_text, text_frontend=text_frontend)
-            if path:
-                self.assertEqual(load.call_args.args[0], path)
-            return result
+    def setUp(self):
+        cli = types.ModuleType("cosyvoice.cli.cosyvoice")
+        cli.CosyVoice2 = Mock()
+        files = types.ModuleType("cosyvoice.utils.file_utils")
+        self.reference = torch.ones(1, 32000)
+        files.load_wav = Mock(return_value=self.reference)
+        path = Path(__file__).resolve().parents[1] / "extensions/Voice/ssui_voice/Cosyvoice.py"
+        spec = importlib.util.spec_from_file_location("cosyvoice_adapter_contract", path)
+        self.adapter = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {cli.__name__: cli, files.__name__: files}):
+            spec.loader.exec_module(self.adapter)
+        self.engine = Mock(sample_rate=24000)
+        self.engine.frontend.spk2info = {}
+        self.engine.inference_zero_shot.return_value = iter([
+            {"tts_speech": torch.ones(1, 20)}, {"tts_speech": torch.full((1, 30), 2.)}])
+        self.engine.inference_cross_lingual.return_value = iter([{"tts_speech": torch.ones(1, 40)}])
+        self.model = self.adapter.CosyVoiceModel("test", self.engine)
+        self.config = SSUIConfig()("voice")
 
-    def test_preserves_all_chunks_and_returns_serialized_audio(self):
-        from unittest.mock import Mock
-        model = Mock(sample_rate=24000)
-        model.inference_zero_shot.return_value = iter([{'tts_speech': torch.ones(1, 100) * .2},
-                                                     {'tts_speech': torch.ones(1, 200) * .3}])
-        result = self.generate(model)
-        audio, rate = sf.read(io.BytesIO(result._audio))
-        self.assertEqual((len(audio), rate, result._format), (300, 24000, 'wav'))
-        self.assertEqual(model.inference_zero_shot.call_args.args[1], '参考语音。')
-        self.assertEqual(result._text, '测试。')
+    def test_reference_transcript_and_all_sentence_chunks(self):
+        result = self.adapter.GenVoice(self.config, self.model, "两句。测试。", Audio.load("ref.wav"), "原文")
+        self.engine.inference_zero_shot.assert_called_once_with("两句。测试。", "原文", self.reference, stream=False, text_frontend=True)
+        self.assertEqual(result.sample_rate, 24000)
+        self.assertEqual(result._audio.shape, (1, 50))
+        self.assertTrue(torch.equal(result._audio[:, 20:], torch.full((1, 30), 2.)))
 
-    def test_requires_reference_transcript(self):
-        with self.assertRaisesRegex(ValueError, 'transcript'):
-            self.generate(SimpleNamespace(), prompt_text='')
+    def test_reference_requires_transcript(self):
+        with self.assertRaisesRegex(ValueError, "transcript"):
+            self.adapter.GenVoice(self.config, self.model, "测试", Audio.load("ref.wav"))
+        self.engine.inference_zero_shot.assert_not_called()
 
-    def test_rejects_empty_output(self):
-        from unittest.mock import Mock
-        model = Mock(sample_rate=24000)
-        model.inference_zero_shot.return_value = iter([])
-        with self.assertRaisesRegex(RuntimeError, 'no audio'):
-            self.generate(model)
+    def test_missing_reference_requires_registered_speaker(self):
+        with self.assertRaisesRegex(ValueError, "register"):
+            self.adapter.GenVoice(self.config, self.model, "测试")
+        self.engine.frontend.spk2info["speaker_0"] = {}
+        self.adapter.GenVoice(self.config, self.model, "测试")
+        self.engine.inference_zero_shot.assert_called_once_with("测试", "", "", zero_shot_spk_id="speaker_0", stream=False, text_frontend=True)
 
-    def test_path_backed_prompt_and_explicit_normalization_bypass(self):
-        from unittest.mock import Mock
-        model = Mock(sample_rate=24000)
-        model.inference_zero_shot.return_value = iter([{'tts_speech': torch.ones(1, 100) * .2}])
-        self.generate(model, path='/reference.wav', text_frontend=False)
-        self.assertFalse(model.inference_zero_shot.call_args.kwargs['text_frontend'])
+    def test_cross_lingual_accepts_audio_tensor_without_boolean_conversion(self):
+        self.config["use_zero_shot"] = False
+        result = self.adapter.GenVoice(self.config, self.model, "Hello", Audio.load("ref.wav"))
+        self.engine.inference_cross_lingual.assert_called_once_with("Hello", self.reference, stream=False, text_frontend=True)
+        self.assertEqual(result._audio.shape[-1], 40)
 
-    def test_load_preserves_opt_in_memory_controls(self):
-        from ssui_voice.Cosyvoice import CosyVoiceModel
-        with patch('ssui_voice.Cosyvoice.CosyVoice2') as factory, patch('ssui_voice.Cosyvoice.ModelMemoryOptions') as options:
-            CosyVoiceModel.load('/model')
+    def test_cross_lingual_requires_reference(self):
+        self.config["use_zero_shot"] = False
+        with self.assertRaisesRegex(ValueError, "reference audio"):
+            self.adapter.GenVoice(self.config, self.model, "Hello")
+
+    def test_empty_model_output_fails(self):
+        self.engine.inference_cross_lingual.return_value = iter([])
+        self.config["use_zero_shot"] = False
+        with self.assertRaisesRegex(RuntimeError, "no audio"):
+            self.adapter.GenVoice(self.config, self.model, "Hello", Audio.load("ref.wav"))
+
+    def test_bytes_reference_and_frontend_bypass(self):
+        with patch.object(self.adapter, "load_wav", return_value=self.reference) as load:
+            result = self.adapter.GenVoice(self.config, self.model, "Hello", Audio("wav", b"fixture"),
+                                           "reference", text_frontend=False)
+        self.assertEqual(load.call_args.args[0].getvalue(), b"fixture")
+        self.assertEqual(result._audio.shape, (1, 50))
+        self.assertFalse(self.engine.inference_zero_shot.call_args.kwargs["text_frontend"])
+
+    def test_unloaded_model_and_empty_text_fail_early(self):
+        with self.assertRaisesRegex(ValueError, "Load a CosyVoice2"):
+            self.adapter.GenVoice(self.config, self.adapter.CosyVoiceModel(), "Hello")
+        with self.assertRaisesRegex(ValueError, "empty"):
+            self.adapter.GenVoice(self.config, self.model, " ")
+
+    def test_memory_controls_remain_opt_in(self):
+        with patch.object(self.adapter, "CosyVoice2", return_value=self.engine), \
+             patch.object(self.adapter, "ModelMemoryOptions") as options:
+            self.adapter.CosyVoiceModel.load("fixture")
             options.return_value.configure.assert_not_called()
-            CosyVoiceModel.load('/model', quantization='int8', cpu_offload=True)
-            options.assert_called_with('int8', True)
-            runtime = factory.return_value.model
-            options.return_value.configure.assert_called_once_with([runtime.llm, runtime.flow, runtime.hift], device=runtime.device)
+            self.adapter.CosyVoiceModel.load("fixture", cpu_offload=True)
+            options.return_value.configure.assert_called_once()

@@ -598,6 +598,7 @@ nvdiffrast:
   isRoot: true
 omegaconf:
   version: "2.3.0"
+  isRoot: true
   dependents:
     - hydra-core
 onnx:

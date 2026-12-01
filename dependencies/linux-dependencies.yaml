@@ -371,6 +371,7 @@ ml-dtypes:
     - jaxlib
 modelscope:
   version: "1.26.0"
+  isRoot: true
   dependents:
     - diffsynth
 moderngl:
@@ -508,6 +509,7 @@ nvidia-nvtx-cu12:
     - torch
 omegaconf:
   version: "2.3.1"
+  isRoot: true
   dependents:
     - hydra-core
 onnx:
@@ -847,6 +849,7 @@ tifffile:
     - scikit-image
 tiktoken:
   version: "0.14.0"
+  isRoot: true
   dependents:
     - openai-whisper
 timm:

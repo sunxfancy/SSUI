@@ -22,7 +22,7 @@ SSUI_RUN_MODEL_TESTS=1 SSUI_COSYVOICE_DEVICE=cuda yarn test_on model.cosyvoice_m
 
 真模型测试使用独立进程，默认下载上游示例参考音频，保留生成结果到 `TEST_DATA_DIR/cosyvoice2-artifacts`（默认 `~/.ssui_test_data`）。可通过 `SSUI_COSYVOICE_MODEL`、`SSUI_COSYVOICE_PROMPT`、`SSUI_COSYVOICE_PROMPT_TEXT` 指定本地输入。
 
-SSUI 接口为 `CosyVoiceModel.load(model_path)` 与 `GenVoice(config, model, text, prompt_audio, prompt_text)`。`prompt_audio` 使用 `Audio('wav', wav_bytes)`；结果是 WAV 字节形式的 `Voice`，保留全部合成分段。
+SSUI 接口为 `CosyVoiceModel.load(model_path)` 与 `GenVoice(config, model, text, prompt_audio, prompt_text)`。`prompt_audio` 使用 `Audio('wav', wav_bytes)`；结果是包含音频 Tensor 的 `Voice`，保留全部合成分段；命令行验证脚本将其保存为 WAV。
 
 共享 WeTextProcessing wheel 沿用 Windows 已使用的发行包；Linux CUDA 显式声明 pynini，避免旧版 PyPI WeTextProcessing 强制安装不适合 Python 3.12 的 pynini 2.1.5。无需 TensorRT、DeepSpeed 或 vLLM 即可运行此推理路径。
 

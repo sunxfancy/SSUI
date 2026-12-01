@@ -24,7 +24,7 @@ def main():
         os.environ['CUDA_VISIBLE_DEVICES'] = ''
     import torch
     import soundfile as sf
-    if args.device == 'cuda' and not torch.cuda.is_available():
+    if args.device == 'cuda' and (not torch.cuda.is_available() or torch.version.hip):
         raise RuntimeError('CUDA was requested but PyTorch cannot access an NVIDIA GPU')
     from ssui_voice.Cosyvoice import CosyVoiceModel, GenVoice
     from ssui.base import Audio
@@ -51,7 +51,7 @@ def main():
     inference_seconds = time.perf_counter() - started
     output = Path(args.output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(result._audio)
+    sf.write(output, result._audio.squeeze(0).numpy(), result.sample_rate)
     audio, rate = sf.read(output)
     import numpy as np
     if audio.size == 0 or not np.isfinite(audio).all() or np.max(np.abs(audio)) < 1e-5:
