@@ -46,7 +46,8 @@ env:
 jobs:
   frontend-tests:
     name: Frontend and browser tests
-    runs-on: ubuntu-latest
+    # Keep apt/browser dependencies on a fixed image; ubuntu-latest now selects 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -83,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-latest, macos-latest]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -165,7 +166,7 @@ jobs:
 
   frontend-e2e:
     name: Frontend contracts and Chromium E2E
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - name: Checkout
@@ -260,7 +261,7 @@ jobs:
             platform: windows
           - os: macOS-latest
             platform: macosx
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             platform: linux
     steps:
       - name: Checkout
