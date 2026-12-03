@@ -16,6 +16,8 @@ aiohappyeyeballs:
 aiohttp:
   version: "3.11.14"
   isRoot: true
+  dependents:
+    - fsspec
 aioshutil:
   version: "1.5"
   isRoot: true
@@ -53,6 +55,10 @@ audioread:
   version: "3.0.1"
   dependents:
     - librosa
+beautifulsoup4:
+  version: "4.15.0"
+  dependents:
+    - gdown
 bitsandbytes:
   version: "0.45.4"
   isRoot: true
@@ -103,7 +109,7 @@ colorama:
 coloredlogs:
   version: "15.0.1"
   dependents:
-    - onnxruntime
+    - onnxruntime-gpu
 comm:
   version: "0.2.2"
   dependents:
@@ -206,6 +212,7 @@ filelock:
   dependents:
     - controlnet-aux
     - diffusers
+    - gdown
     - huggingface-hub
     - torch
     - transformers
@@ -225,7 +232,7 @@ flatbuffers:
   version: "25.2.10"
   dependents:
     - mediapipe
-    - onnxruntime
+    - onnxruntime-gpu
 fonttools:
   version: "4.56.0"
   dependents:
@@ -239,12 +246,17 @@ fsspec:
   version: "2024.6.1"
   dependents:
     - huggingface-hub
+    - lightning
+    - pytorch-lightning
     - torch
 ftfy:
   version: "6.3.1"
   isRoot: true
   dependents:
     - clip-anytorch
+gdown:
+  version: "6.5.1"
+  isRoot: true
 gguf:
   version: "0.14.0"
   isRoot: true
@@ -432,6 +444,15 @@ lazy-loader:
 librosa:
   version: "0.11.0"
   isRoot: true
+lightning:
+  version: "2.6.6"
+  isRoot: true
+lightning-utilities:
+  version: "0.11.8"
+  dependents:
+    - lightning
+    - pytorch-lightning
+    - torchmetrics
 llvmlite:
   version: "0.44.0"
   dependents:
@@ -544,7 +565,7 @@ numpy:
     - numba
     - nvdiffrast
     - onnx
-    - onnxruntime
+    - onnxruntime-gpu
     - openai-whisper
     - opencv-contrib-python
     - opencv-python
@@ -563,6 +584,7 @@ numpy:
     - spandrel
     - spconv-cu124
     - tifffile
+    - torchmetrics
     - torchsde
     - torchvision
     - transformers
@@ -582,8 +604,8 @@ omegaconf:
 onnx:
   version: "1.17.0"
   isRoot: true
-onnxruntime:
-  version: "1.21.0"
+onnxruntime-gpu:
+  version: "1.22.0"
   isRoot: true
 openai-whisper:
   version: "20240930"
@@ -613,12 +635,16 @@ packaging:
     - hydra-core
     - kornia
     - lazy-loader
+    - lightning
+    - lightning-utilities
     - marshmallow
     - matplotlib
-    - onnxruntime
+    - onnxruntime-gpu
     - peft
     - pooch
+    - pytorch-lightning
     - scikit-image
+    - torchmetrics
     - transformers
 parso:
   version: "0.8.4"
@@ -683,7 +709,7 @@ protobuf:
   dependents:
     - mediapipe
     - onnx
-    - onnxruntime
+    - onnxruntime-gpu
 psutil:
   version: "7.0.0"
   dependents:
@@ -752,6 +778,10 @@ pyreadline3:
   version: "3.5.4"
   dependents:
     - humanfriendly
+pysocks:
+  version: "1.7.1"
+  dependents:
+    - requests
 python-dateutil:
   version: "2.9.0.post0"
   dependents:
@@ -766,6 +796,10 @@ python-multipart:
   version: "0.0.20"
   dependents:
     - fastapi
+pytorch-lightning:
+  version: "2.6.6"
+  dependents:
+    - lightning
 pyvista:
   version: "0.44.2"
   isRoot: true
@@ -787,8 +821,10 @@ pyyaml:
     - gguf
     - huggingface-hub
     - hyperpyyaml
+    - lightning
     - omegaconf
     - peft
+    - pytorch-lightning
     - timm
     - transformers
     - uvicorn
@@ -816,6 +852,7 @@ requests:
   dependents:
     - ccimport
     - diffusers
+    - gdown
     - huggingface-hub
     - modelscope
     - pooch
@@ -826,6 +863,7 @@ restrictedpython:
   isRoot: true
 rich:
   version: "13.9.4"
+  isRoot: true
   dependents:
     - rich-toolkit
     - typer
@@ -839,7 +877,7 @@ rpds-py:
     - jsonschema
     - referencing
 ruamel-yaml:
-  version: "0.18.17"
+  version: "0.18.6"
   isRoot: true
   dependents:
     - hyperpyyaml
@@ -893,6 +931,7 @@ sentencepiece:
 setuptools:
   version: "70.2.0"
   dependents:
+    - lightning-utilities
     - torch
 shellingham:
   version: "1.5.4"
@@ -915,6 +954,10 @@ soundfile:
   isRoot: true
   dependents:
     - librosa
+soupsieve:
+  version: "4.1"
+  dependents:
+    - beautifulsoup4
 soxr:
   version: "0.5.0.post1"
   dependents:
@@ -937,7 +980,7 @@ sympy:
   version: "1.13.1"
   dependents:
     - cumm-cu124
-    - onnxruntime
+    - onnxruntime-gpu
     - torch
 termcolor:
   version: "2.5.0"
@@ -982,11 +1025,14 @@ torch:
     - controlnet-aux
     - diffusers
     - kornia
+    - lightning
     - openai-whisper
     - peft
+    - pytorch-lightning
     - spandrel
     - timm
     - torchaudio
+    - torchmetrics
     - torchsde
     - torchvision
     - xformers
@@ -997,6 +1043,11 @@ torch-scatter:
 torchaudio:
   version: "2.4.1+cu124"
   isRoot: true
+torchmetrics:
+  version: "1.0.3"
+  dependents:
+    - lightning
+    - pytorch-lightning
 torchsde:
   version: "0.2.6"
   isRoot: true
@@ -1017,12 +1068,15 @@ tqdm:
   version: "4.66.5"
   dependents:
     - clip-anytorch
+    - gdown
     - gguf
     - huggingface-hub
     - kaolin
+    - lightning
     - modelscope
     - openai-whisper
     - peft
+    - pytorch-lightning
     - rembg
     - transformers
 traitlets:
@@ -1066,11 +1120,15 @@ typing-extensions:
   version: "4.16.0"
   dependents:
     - anyio
+    - beautifulsoup4
     - fastapi
     - huggingface-hub
     - librosa
+    - lightning
+    - lightning-utilities
     - pydantic
     - pydantic-core
+    - pytorch-lightning
     - pyvista
     - referencing
     - rich-toolkit
@@ -1091,6 +1149,7 @@ typing-inspection:
 urllib3:
   version: "1.26.13"
   dependents:
+    - gdown
     - modelscope
     - requests
 usd-core:
@@ -1134,6 +1193,9 @@ werkzeug:
 wetextprocessing:
   version: "1.0.4"
   url: "https://github.com/sunxfancy/pynini-2.1.6.post1/releases/download/2.1.6.post1/WeTextProcessing-1.0.4-py3-none-any.whl"
+  isRoot: true
+wget:
+  version: "3.2"
   isRoot: true
 widgetsnbextension:
   version: "4.0.13"

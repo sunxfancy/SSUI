@@ -52,12 +52,16 @@ class CosyVoiceFrontEnd:
         option.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_ENABLE_ALL
         option.intra_op_num_threads = 1
         self.campplus_session = onnxruntime.InferenceSession(campplus_model, sess_options=option, providers=["CPUExecutionProvider"])
-        # ROCm PyTorch also exposes torch.cuda; that does not imply that ORT
-        # has NVIDIA's CUDA provider. Windows ROCm uses CPU for the tokenizer.
+        # ROCm also exposes torch.cuda, but cannot use NVIDIA CUDA DLLs or ORT.
+        is_nvidia = torch.cuda.is_available() and not torch.version.hip
+        if is_nvidia and hasattr(onnxruntime, "preload_dlls"):
+            onnxruntime.preload_dlls()
         providers = ["CPUExecutionProvider"]
-        if (torch.cuda.is_available() and not torch.version.hip
-                and "CUDAExecutionProvider" in onnxruntime.get_available_providers()):
-            providers.insert(0, "CUDAExecutionProvider")
+        if is_nvidia:
+            if "CUDAExecutionProvider" in onnxruntime.get_available_providers():
+                providers.insert(0, "CUDAExecutionProvider")
+            else:
+                logging.warning("ONNX speech tokenizer uses CPU; PyTorch synthesis still uses CUDA")
         self.speech_tokenizer_session = onnxruntime.InferenceSession(
             speech_tokenizer_model, sess_options=option, providers=providers)
         if os.path.exists(spk2info):
@@ -75,13 +79,13 @@ class CosyVoiceFrontEnd:
         else:
             # Installed packages may be read-only. Keep reusable FSTs in a user
             # cache, separated from other normalizer configurations.
-            cache_dir = os.environ.get('SSUI_COSYVOICE_TN_CACHE') or os.path.join(
+            self.tn_cache_dir = os.environ.get('SSUI_COSYVOICE_TN_CACHE') or os.path.join(
                 os.environ.get('HF_HOME', os.path.expanduser('~/.cache')),
                 'ssui', 'cosyvoice2-tn-v1')
-            self.zh_tn_model = ZhNormalizer(cache_dir=cache_dir, remove_erhua=False,
-                                            full_to_half=False, overwrite_cache=False)
-            self.en_tn_model = EnNormalizer(cache_dir=cache_dir)
-            self.inflect_parser = inflect.engine()
+            # Build only the requested language, and reuse its on-disk FST cache.
+            self.zh_tn_model = None
+            self.en_tn_model = None
+            self.inflect_parser = None
 
     def _extract_text_token(self, text):
         if isinstance(text, Generator):
@@ -141,6 +145,8 @@ class CosyVoiceFrontEnd:
             text = ''.join(texts)
         else:
             if contains_chinese(text):
+                if self.zh_tn_model is None:
+                    self.zh_tn_model = ZhNormalizer(cache_dir=self.tn_cache_dir, remove_erhua=False, full_to_half=False, overwrite_cache=False)
                 text = self.zh_tn_model.normalize(text)
                 text = text.replace("\n", "")
                 text = replace_blank(text)
@@ -152,6 +158,9 @@ class CosyVoiceFrontEnd:
                 texts = list(split_paragraph(text, partial(self.tokenizer.encode, allowed_special=self.allowed_special), "zh", token_max_n=80,
                                              token_min_n=60, merge_len=20, comma_split=False))
             else:
+                if self.en_tn_model is None:
+                    self.en_tn_model = EnNormalizer(cache_dir=self.tn_cache_dir)
+                    self.inflect_parser = inflect.engine()
                 text = self.en_tn_model.normalize(text)
                 text = spell_out_number(text, self.inflect_parser)
                 texts = list(split_paragraph(text, partial(self.tokenizer.encode, allowed_special=self.allowed_special), "en", token_max_n=80,
