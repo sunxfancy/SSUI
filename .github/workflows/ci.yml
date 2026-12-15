@@ -46,6 +46,7 @@ env:
 jobs:
   frontend-tests:
     name: Frontend and browser tests
+    # Keep apt/browser dependencies on a fixed image; ubuntu-latest now selects 26.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
