@@ -1,15 +1,18 @@
-import { Icon, IconName } from "@blueprintjs/core";
+import { useTranslation } from "react-i18next";
+import { Button, Icon, IconName } from "@blueprintjs/core";
 import styles from './style.module.css'
 import PropTypes from "prop-types";
 import ChangeLng from "../ChangeLng";
 
 export const Navbar = (props: {
+    acquireModels?: () => void,
     navIndex: number,
     updateNavIndex: (index: number) => void,
     openSettings: () => void
 }) => {
     const { navIndex, updateNavIndex, openSettings } = props
 
+    const { t } = useTranslation();
     const icons: IconName[] = ["git-repo", "package", "sort", "settings"]
 
     const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -32,6 +35,8 @@ export const Navbar = (props: {
                     )
                 })
             }
+            {props.acquireModels && <Button variant="minimal" icon="cloud-download"
+                title={t('acquire.title')} aria-label={t('acquire.title')} onClick={props.acquireModels} />}
             <ChangeLng />
 
             <div className={styles.settings} onClick={openSettings} key='settings'>

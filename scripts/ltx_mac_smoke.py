@@ -1,6 +1,7 @@
 """Fixed-revision LTX-2.5 distilled short video on MPS with disk offload."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -20,7 +21,7 @@ FILES = {
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model-dir", type=Path, default=ROOT / "models/ltx-2.5")
+    parser.add_argument("--model-dir", type=Path, default=Path(os.environ.get("SSUI_MODEL_DIR", ROOT / "models")) / "ltx-2.5")
     parser.add_argument("--output", type=Path, default=ROOT / "output/ltx-mps/ltx.mp4")
     parser.add_argument("--download-only", action="store_true")
     parser.add_argument("--size", type=int, default=128)

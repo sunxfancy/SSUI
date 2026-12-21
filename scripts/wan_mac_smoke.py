@@ -168,7 +168,7 @@ def save_video(args, arrays):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--model-dir', type=Path, default=ROOT / 'models/wan-mac')
+    parser.add_argument('--model-dir', type=Path, default=Path(os.environ.get("SSUI_MODEL_DIR", ROOT / "models")) / "wan-mac")
     parser.add_argument('--output', type=Path, default=ROOT / 'output/wan-mac')
     parser.add_argument('--size', type=int, default=256)
     parser.add_argument('--frames', type=int, default=9)

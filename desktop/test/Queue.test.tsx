@@ -67,3 +67,17 @@ describe('Queue runtime adapter', () => {
     expect(runtime.server.getServerStatus).toHaveBeenCalled();
   });
 });
+
+it('isolates downloads from generation tasks and global clearing', async () => {
+  const runtime = createRuntime();
+  runtime.tasks.fetchTasks = vi.fn(async () => [
+    waitingTask, { ...waitingTask, id: 'preset', kind: 'download' as const, name: 'FLUX set' }
+  ]);
+  render(<BlueprintProvider><RuntimeAdaptersProvider value={runtime}>
+    <Queue downloadsOnly />
+  </RuntimeAdaptersProvider></BlueprintProvider>);
+  expect(await screen.findByText('FLUX set')).toBeVisible();
+  expect(screen.queryByText(waitingTask.name)).toBeNull();
+  expect(screen.queryByText(/clear completed/i)).toBeNull();
+  expect(runtime.executor.getExecutorStatus).not.toHaveBeenCalled();
+});

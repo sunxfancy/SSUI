@@ -2,8 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Button, Icon, Tooltip, ProgressBar } from '@blueprintjs/core';
 import styles from './style.module.css';
 import { useTranslation } from 'react-i18next';
-import TaskService from '../../../services/TaskService';
+import TaskService, { type QueueTask } from '../../../services/TaskService';
 import { getApiBaseUrl } from '../../../services/apiBase';
+
+type SpeedRow = { host: string; mbps: number | null; latency: number | null };
+const hosts = ['huggingface.co', 'modelscope.cn', 'hf-mirror.com'];
 
 interface PresetModelMember {
     name: string;
@@ -22,6 +25,9 @@ interface PresetModel {
     description: string;
     imageUrl?: string;
     size?: string;
+    bytes?: number;
+    fileCount?: number;
+    localCount?: number;
     /** 模型组包含的成员（主模型 + 配套辅助模型） */
     models?: PresetModelMember[];
 }
@@ -30,39 +36,37 @@ interface PresetModelsProps {
     onModelSelect?: (model: PresetModel) => void;
 }
 
-const fallbackPresets: PresetModel[] = [
-    {
-        id: '001-flux-preset',
-        name: 'Flux Model Preset',
-        type: 'Main',
-        base: 'flux',
-        source: 'InvokeAI/flux_schnell::transformer/bnb_nf4/flux1-schnell-bnb_nf4.safetensors',
-        description: [
-            'FLUX Schnell (Quantized)',
-            'clip-vit-large-patch14',
-            't5_bnb_int8_quantized_encoder',
-            'Flux Vae'
-        ].join(' · '),
-        imageUrl: 'https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/f905bc28-9db6-4f83-85ae-93c94718881d/anim=false,width=450/NfX8MYg-_nTv_PpQBNJSr.jpeg',
-        models: [
-            { name: 'FLUX Schnell (Quantized)', source: 'InvokeAI/flux_schnell::transformer/bnb_nf4/flux1-schnell-bnb_nf4.safetensors', type: 'main', base: 'flux' },
-            { name: 't5_bnb_int8_quantized_encoder', source: 'InvokeAI/t5-v1_1-xxl::bnb_llm_int8', type: 't5_encoder', base: 'any' },
-            { name: 'clip-vit-large-patch14', source: 'InvokeAI/clip-vit-large-patch14', type: 'clip_vision', base: 'any' },
-            { name: 'FLUX.1-schnell_ae', source: 'black-forest-labs/FLUX.1-schnell::ae.safetensors', type: 'vae', base: 'flux' }
-        ]
-    }
-];
-
 export const PresetModels: React.FC<PresetModelsProps> = ({ onModelSelect }) => {
     const { t } = useTranslation();
+    const [directory, setDirectory] = useState('');
     const [presets, setPresets] = useState<PresetModel[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
-    const [downloading, setDownloading] = useState<{ [id: string]: number }>({});
+    const [mode, setMode] = useState(() => window.localStorage?.getItem('preset.route') || 'auto');
+    const [testing, setTesting] = useState(false);
+    const [results, setResults] = useState<SpeedRow[]>([]);
+    const choose = (value: string) => {
+        setMode(value);
+        window.localStorage?.setItem('preset.route', value);
+    };
+    const measure = async () => {
+        setTesting(true);
+        setResults([]);
+        setError('');
+        try {
+            const response = await fetch(getApiBaseUrl() + '/api/preset_models/speed-test', { method: 'POST' });
+            if (!response.ok) throw new Error();
+            setResults((await response.json()).items);
+        } catch {
+            setError(t('acquire.speedError'));
+        } finally {
+            setTesting(false);
+        }
+    };
+    const [tasks, setTasks] = useState<Record<string, QueueTask>>({});
+    const [pending, setPending] = useState<Record<string, boolean>>({});
+    const [error, setError] = useState('');
     const taskService = useRef(TaskService.getInstance());
-    const groupTaskIds = useRef<{ [groupId: string]: string[] }>({});
-    const memberProgress = useRef<{ [taskId: string]: number }>({});
-    const memberDone = useRef<{ [taskId: string]: boolean }>({});
 
     useEffect(() => {
         const fetchPresets = async () => {
@@ -75,6 +79,7 @@ export const PresetModels: React.FC<PresetModelsProps> = ({ onModelSelect }) => 
                 const data = await response.json();
                 if (Array.isArray(data.items)) {
                     setPresets(data.items);
+                    setDirectory(data.directory);
                 } else {
                     throw new Error('Invalid preset models response');
                 }
@@ -82,7 +87,7 @@ export const PresetModels: React.FC<PresetModelsProps> = ({ onModelSelect }) => 
             } catch (error) {
                 console.error('获取预设模型失败:', error);
                 setLoadError(error instanceof Error ? error.message : 'Failed to fetch preset models');
-                setPresets(fallbackPresets);
+
             } finally {
                 setLoading(false);
             }
@@ -91,54 +96,46 @@ export const PresetModels: React.FC<PresetModelsProps> = ({ onModelSelect }) => 
     }, []);
 
     useEffect(() => {
-        // 通过任务队列的 task_update 推送更新整组下载进度（各成员进度的平均）
-        const unsubscribe = taskService.current.subscribe((task) => {
-            if (task.kind !== 'download') return;
-            for (const [groupId, taskIds] of Object.entries(groupTaskIds.current)) {
-                if (!taskIds.includes(task.id)) continue;
-                memberProgress.current[task.id] = task.status === 'completed' ? 100 : task.progress;
-                if (task.status === 'completed' || task.status === 'failed' || task.status === 'cancelled') {
-                    memberDone.current[task.id] = true;
+        let alive = true;
+        const refresh = async () => {
+            try {
+                const list = await taskService.current.fetchTasks();
+                if (!alive) return;
+                const latest: Record<string, QueueTask> = {};
+                for (const task of list) {
+                    const id = task.meta?.repo_id;
+                    if (typeof id === 'string' && String(task.meta?.kind).startsWith('preset:') && !latest[id])
+                        latest[id] = task;
                 }
-                const values = taskIds.map(id => memberProgress.current[id] ?? 0);
-                const progress = Math.round(values.reduce((sum, v) => sum + v, 0) / values.length);
-                setDownloading(prev => ({ ...prev, [groupId]: progress }));
-
-                if (taskIds.every(id => memberDone.current[id])) {
-                    delete groupTaskIds.current[groupId];
-                    setDownloading(prev => {
-                        const next = { ...prev };
-                        delete next[groupId];
-                        return next;
-                    });
-                }
+                setTasks(latest);
+            } catch (err) {
+                if (alive) setError(String(err));
             }
+        };
+        void refresh();
+        const timer = setInterval(refresh, 5000);
+        const unsubscribe = taskService.current.subscribe(task => {
+            const id = task.meta?.repo_id;
+            if (typeof id === 'string' && String(task.meta?.kind).startsWith('preset:'))
+                setTasks(prev => ({ ...prev, [id]: task }));
         });
-        return unsubscribe;
+        return () => { alive = false; clearInterval(timer); unsubscribe(); };
     }, []);
 
     const handleDownload = async (model: PresetModel) => {
         onModelSelect?.(model);
-        const members = model.models && model.models.length > 0
-            ? model.models
-            : [{ name: model.name, source: model.source }];
-        setDownloading(prev => ({ ...prev, [model.id]: 0 }));
-        const taskIds: string[] = [];
-        for (const member of members) {
-            try {
-                const isUrl = member.source.startsWith('http://') || member.source.startsWith('https://');
-                const taskId = await taskService.current.createDownloadTask(
-                    'preset',
-                    `${model.name} · ${member.name}`,
-                    isUrl ? member.source : undefined,
-                    isUrl ? undefined : member.source
-                );
-                taskIds.push(taskId);
-            } catch (error) {
-                console.error(`预设模型成员下载失败 (${member.name}):`, error);
-            }
+        setPending(prev => ({ ...prev, [model.id]: true }));
+        setError('');
+        try {
+            await taskService.current.createDownloadTask('preset:' + mode, model.name, undefined, model.id);
+            const list = await taskService.current.fetchTasks();
+            const task = list.find(item => item.meta?.repo_id === model.id);
+            if (task) setTasks(prev => ({ ...prev, [model.id]: task }));
+        } catch (err) {
+            setError(String(err));
+        } finally {
+            setPending(prev => ({ ...prev, [model.id]: false }));
         }
-        groupTaskIds.current[model.id] = taskIds;
     };
 
     if (loading && presets.length === 0) {
@@ -151,10 +148,37 @@ export const PresetModels: React.FC<PresetModelsProps> = ({ onModelSelect }) => 
 
     return (
         <div className={styles.presetModel}>
+            <div className={styles.route}>
+                <label>{t('acquire.route')} <select value={mode} onChange={event => choose(event.target.value)}>
+                    {['auto', 'cn', 'global'].map(key => <option key={key} value={key}>{t('acquire.' + key)}</option>)}
+                    {hosts.map(host => <option key={host} value={host}>{host}</option>)}
+                </select></label>
+                <span>{t('acquire.hint')}</span>
+            </div>
+            <div className={styles.route}>
+                <Button icon="chart" loading={testing} onClick={measure}>{t('acquire.speed')}</Button>
+                <span>{t('acquire.usage')}</span>
+            </div>
+            <div aria-live="polite">
+                {results.map(({host, mbps, latency}, index) => (
+                    <div className={styles.result} key={host}>
+                        <strong>{host}</strong>
+                        <span>{latency != null && t('acquire.latency') + ' ' + latency + ' ms'}</span>
+                        <b>{mbps == null ? t('acquire.unavailable') : mbps + ' MB/s'}</b>
+                        {mbps != null && <Button small active={mode === host} onClick={() => choose(host)}>
+                            {index === 0 && t('acquire.best') + ' · '}{t('acquire.prefer')}
+                        </Button>}
+                    </div>
+                ))}
+            </div>
+            {directory && <p className={styles.path}><Icon icon="folder-open" /> {directory}</p>}
+            {error && <p role="alert">{error}</p>}
             <div className={styles.cardList}>
                 {presets.map(model => {
-                    const progress = downloading[model.id];
-                    const isDownloading = progress !== undefined;
+                    const task = tasks[model.id];
+                    const progress = task?.progress ?? 0;
+                    const isDownloading = pending[model.id] || task?.status === 'waiting' || task?.status === 'processing';
+                    const done = task?.status === 'completed';
                     const memberNames = (model.models || []).map(m => m.name);
                     return (
                         <div className={styles.card} key={model.id}>
@@ -167,10 +191,16 @@ export const PresetModels: React.FC<PresetModelsProps> = ({ onModelSelect }) => 
                                 )}
                             </div>
                             <div className={styles.info}>
-                                <div className={styles.name}>{model.name}</div>
+                                <div className={styles.name}>{model.name}
+                                    <small>{model.bytes ? (model.bytes / 2 ** 30).toFixed(2) + ' GiB · ' : ''}
+                                        {model.fileCount && <>{done ? model.fileCount : model.localCount ?? 0}/{model.fileCount} {t('acquire.files')}</>}</small>
+                                    {done && <small>✓ {t('acquire.done')}</small>}
+                                    {isDownloading && <small>{progress}% · {String(task?.meta?.host ?? '')}</small>}
+                                    {task?.status === 'failed' && <small role="alert">{task.error}</small>}
+                                </div>
                                 <div className={styles.actions}>
                                     <Button
-                                        text={isDownloading ? t('model.actions.downloading', { progress }) : t('model.actions.download')}
+                                        text={isDownloading ? t('model.actions.downloading', { progress }) : t(done || (model.fileCount && model.localCount === model.fileCount) ? 'acquire.verify' : 'model.actions.download')}
                                         intent="primary"
                                         loading={isDownloading}
                                         onClick={() => handleDownload(model)}

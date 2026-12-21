@@ -202,7 +202,7 @@ def _starter_to_preset_group(model) -> dict:
 
 
 @router.get("/api/preset_models")
-async def preset_models():
+async def preset_models(request: Request = None):
     """返回精选的预设模型组列表（每组含主模型与配套依赖）。"""
     from backend.model_manager import starter_models
 
@@ -231,7 +231,21 @@ async def preset_models():
         model = getattr(starter_models, name, None)
         if model is not None:
             items.append(_starter_to_preset_group(model))
-    return {"items": items}
+    from server.preset_download import destination, model_root, plan
+    root = model_root(request.app.state.resources_dir) if request is not None else None
+    for item in items:
+        files = plan(item)
+        item["bytes"] = sum(entry[3] for entry in files)
+        item["fileCount"] = len(files)
+        if root is not None:
+            item["localCount"] = 0
+            for entry in files:
+                try:
+                    if destination(root, entry).stat().st_size == entry[3]:
+                        item["localCount"] += 1
+                except OSError:
+                    pass
+    return {"items": items, "directory": str(root / "presets") if root is not None else None}
 
 
 @router.post("/api/preset_download/{client_id}")
@@ -322,3 +336,13 @@ async def modelscope_model(repo_id: str):
         return JSONResponse({"error": str(exc)}, status_code=400)
     except Exception as exc:
         return JSONResponse({"error": f"ModelScope: {exc}"}, status_code=502)
+
+
+@router.post("/api/preset_models/speed-test")
+def preset_speed_test():
+    """Measure three preset sources with a bounded 100 MB sample per source."""
+    from server.preset_download import speed_test
+    results = speed_test()
+    if results is None:
+        return JSONResponse({"error": "Speed test already running"}, status_code=409)
+    return {"items": results}

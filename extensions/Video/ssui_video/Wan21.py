@@ -20,7 +20,7 @@ class Wan21T2V13BModel(Wan2T2VModel):
     @staticmethod
     def load_local(model_dir: str = "", lora_path: str = "", lora_weight: float = 1.0):
         validate_lora(lora_path, lora_weight)
-        root = Path(model_dir or os.environ.get("SSUI_WAN21_MODEL_DIR", "models/wan-mac"))
+        root = Path(model_dir or os.environ.get("SSUI_WAN21_MODEL_DIR", Path(os.environ.get("SSUI_MODEL_DIR", "models")) / "wan-mac"))
         entries = (
             ("diffusion_pytorch_model.safetensors", "wan_video_dit", WanModel),
             ("models_t5_umt5-xxl-enc-bf16.pth", "wan_video_text_encoder", WanTextEncoder),

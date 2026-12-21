@@ -1791,6 +1791,23 @@
         "summary": "Preset Models"
       }
     },
+    "/api/preset_models/speed-test": {
+      "post": {
+        "description": "Measure three preset sources with a bounded 100 MB sample per source.",
+        "operationId": "preset_speed_test_api_preset_models_speed_test_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Preset Speed Test"
+      }
+    },
     "/api/resources/": {
       "get": {
         "operationId": "resources_api_resources__get",

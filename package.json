@@ -97,6 +97,7 @@
     "package:debug": "yarn build:frontend && yarn ext:package && yarn build:desktop:debug",
     "package:vscode": "cd ssui-vscode && yarn package",
     "dev:paths": "node dependencies/dev_config.cjs",
+    "models:list": "node dependencies/list_models.cjs",
     "test:dev-config": "node --test dependencies/dev_config.test.cjs",
     "test:runtime-target": "node --test dependencies/runtime_target.test.cjs",
     "test:dependency-config": "node --test dependencies/dependency_config.test.cjs",
