@@ -412,6 +412,23 @@ jobs:
         timeout-minutes: 30
         run: yarn build:functional_ui
 
+      - name: Run real Server and Executor integration tests
+        if: matrix.platform == 'linux'
+        timeout-minutes: 10
+        run: |
+          yarn playwright install --with-deps chromium
+          yarn test:integration
+
+      - name: Upload integration failure traces
+        if: failure() && matrix.platform == 'linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        timeout-minutes: 5
+        with:
+          name: real-integration-results
+          path: tests/integration/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Build Desktop
         timeout-minutes: 60
         run: yarn build:desktop

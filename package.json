@@ -88,6 +88,7 @@
     "test_on": "node dependencies/venv.cjs python tests/run_tests.py --test",
     "test:contract": "node dependencies/venv.cjs python -m unittest tests.contract.test_mock_api_contract -v",
     "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
+    "test:integration": "playwright test -c tests/integration/playwright.config.ts",
     "test:e2e:ui": "playwright test -c tests/e2e/playwright.config.ts --ui",
     "test:tauri-smoke": "wdio run tests/tauri-e2e/wdio.conf.mjs",
     "api:schema": "node dependencies/venv.cjs python scripts/export_openapi.py",

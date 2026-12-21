@@ -13,6 +13,7 @@ test_env/
 /resources/
 /log/
 /tests/e2e/test-results/
+/tests/integration/test-results/
 /models/
 
 *.safetensors

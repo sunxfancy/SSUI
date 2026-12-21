@@ -286,6 +286,12 @@ async def cancel_task(request: Request, task_id: str):
         record = task_service.get(task_id)
         if record is not None:
             await websocket_service.broadcast({"type": "task_update", "task": record.to_dict()})
+    else:
+        cancel_pending = getattr(request.app.state.scheduler, "cancel_pending_task", None)
+        task = await cancel_pending(task_id) if cancel_pending else None
+        if task is not None:
+            await websocket_service.broadcast({"type": "task_update", "task": _scheduler_task_to_dict(task)})
+            cancelled = True
     return {"success": cancelled}
 
 
