@@ -89,3 +89,20 @@ test('home configuration is shared automatically and local paths resolve at thei
   assert.equal(resolveConfig({}, b, home).SSUI_VENV_PATH, path.join(b, '.venv'));
   assert.equal(resolveConfig({}, b, home).TEST_DATA_DIR, path.join(home, 'models'));
 });
+
+test('managed CUDA checkouts respect overrides and keep the site out of global PYTHONPATH', t => {
+  const repo = fixture(t);
+  const sources = path.join(repo, '.build', 'arm64-sources');
+  for (const dir of ['Hunyuan3D-Part/P3-SAM', 'HoloPart', 'DiffSynth-Studio', 'site']) {
+    fs.mkdirSync(path.join(sources, dir), {recursive: true});
+  }
+  fs.writeFileSync(path.join(sources, 'site', '.ssui-requirements'), 'installed');
+  fs.writeFileSync(path.join(repo, '.ssui-dev.json'), JSON.stringify({SSUI_HOLOPART_ROOT: '/custom'}));
+  const env = resolveConfig({SSUI_P3SAM_ROOT: '/override'}, repo, path.join(repo, 'home'));
+  assert.equal(env.SSUI_P3SAM_ROOT, '/override');
+  assert.equal(env.SSUI_HOLOPART_ROOT, '/custom');
+  assert.equal(env.SSUI_H3_DIFFSYNTH_ROOT, path.join(sources, 'DiffSynth-Studio'));
+  assert.equal(env.SSUI_HEARTMULA_DEPS, path.join(sources, 'site'));
+  assert.ok(!env.PYTHONPATH.includes(sources));
+  assert.equal(env.SSUI_ACE_STEP_SOURCE, undefined);
+});

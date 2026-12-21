@@ -1,4 +1,4 @@
-"""Install and launch the tested Linux NVIDIA native stack without system changes."""
+"""Install native CUDA components for the configured environment."""
 import argparse
 import hashlib
 import json
@@ -208,6 +208,12 @@ def main():
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
     root = args.root.absolute()
+    if args.action == "install" and sys.platform == "win32" and platform.machine().lower() == "arm64":
+        import torch
+        if not torch.version.cuda or not torch.cuda.is_available():
+            raise RuntimeError("Configure a CUDA-enabled ARM64 Python via SSUI_VENV_PATH first")
+        subprocess.run([sys.executable, str(RESOURCES / "arm64_sources.py")], check=True)
+        return
     use_space_free_python(root, args)
     if args.action == 'install':
         install(root, required='--required' in args.command)

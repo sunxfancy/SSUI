@@ -1,0 +1,57 @@
+diff --git a/model/dit.py b/model/dit.py
+index 6985c53..611d15a 100755
+--- a/model/dit.py
++++ b/model/dit.py
+@@ -211,7 +211,9 @@ class DiT(nn.Module):
+         )
+ 
+         for i, block in enumerate(self.transformer_blocks):
+-            x, *_ = block(x, attention_mask=attention_mask, position_embeddings=rotary_embed)
++            x = block(x, attention_mask=attention_mask, position_embeddings=rotary_embed)
++            if isinstance(x, tuple):
++                x = x[0]
+             if i < self.depth // 2:
+                 x = x + self.text_fusion_linears[i](text_embed)
+ 
+diff --git a/thirdparty/LangSegment/LangSegment.py b/thirdparty/LangSegment/LangSegment.py
+index bff40a6..4594af2 100755
+--- a/thirdparty/LangSegment/LangSegment.py
++++ b/thirdparty/LangSegment/LangSegment.py
+@@ -28,7 +28,7 @@ from collections import defaultdict
+ # langid disables probability normalization by default. For command-line usages of , it can be enabled by passing the flag. 
+ # For probability normalization in library use, the user must instantiate their own . An example of such usage is as follows:
+ from py3langid.langid import LanguageIdentifier, MODEL_FILE
+-langid = LanguageIdentifier.from_pickled_model(MODEL_FILE, norm_probs=True)
++langid = LanguageIdentifier.from_model_file(MODEL_FILE, norm_probs=True)
+ 
+ # Digital processing
+ try:from thirdparty.LangSegment.utils.num import num2str
+diff --git a/infer/infer_utils.py b/infer/infer_utils.py
+--- a/infer/infer_utils.py
++++ b/infer/infer_utils.py
+@@ -218,7 +218,7 @@
+         repo_id = "ASLP-lab/DiffRhythm-1_2-full"
+         
+     dit_ckpt_path = hf_hub_download(
+-        repo_id=repo_id, filename="cfm_model.pt", cache_dir="./pretrained"
++        repo_id=repo_id, filename="cfm_model.pt", cache_dir=os.environ.get("SSUI_DIFFRHYTHM_CACHE", "./pretrained")
+     )
+         
+     dit_config_path = "./config/diffrhythm-1b.json"
+@@ -237,14 +237,14 @@
+     tokenizer = CNENTokenizer()
+ 
+     # prepare muq
+-    muq = MuQMuLan.from_pretrained("OpenMuQ/MuQ-MuLan-large", cache_dir="./pretrained")
++    muq = MuQMuLan.from_pretrained("OpenMuQ/MuQ-MuLan-large", cache_dir=os.environ.get("SSUI_DIFFRHYTHM_CACHE", "./pretrained"))
+     muq = muq.to(device).eval()
+ 
+     # prepare vae
+     vae_ckpt_path = hf_hub_download(
+         repo_id="ASLP-lab/DiffRhythm-vae",
+         filename="vae_model.pt",
+-        cache_dir="./pretrained",
++        cache_dir=os.environ.get("SSUI_DIFFRHYTHM_CACHE", "./pretrained"),
+     )
+     vae = torch.jit.load(vae_ckpt_path, map_location="cpu").to(device)
+ 
