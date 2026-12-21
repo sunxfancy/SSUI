@@ -41,6 +41,7 @@ from backend.stable_diffusion.extensions_manager import ExtensionsManager
 from backend.stable_diffusion.util.controlnet_utils import CONTROLNET_RESIZE_VALUES, CONTROLNET_MODE_VALUES
 from backend.util.devices import TorchDevice
 import inspect
+from backend.image_adapters import Reference, reference_attention
 from contextlib import ExitStack
 from torchvision.transforms.functional import resize as tv_resize
 import torchvision.transforms as tv_transforms
@@ -236,7 +237,7 @@ def denoise_image(
     latents: Optional[Latents] = None,
     denoise_mask: Optional[DenoiseMask] = None,
     control: Optional[ControlNet] = None,
-    ip_adapter: Optional[IPAdapter] = None,
+    ip_adapter: Optional[Reference] = None,
     t2i_adapter: Optional[T2IAdapter] = None,
 ) -> Latents:
     
@@ -565,6 +566,7 @@ def denoise_image(
             ext_manager.patch_extensions(denoise_ctx),
             # ext: freeu, seamless, ip adapter, lora
             ext_manager.patch_unet(unet, cached_weights),
+            reference_attention(unet, ip_adapter, denoise_ctx),
         ):
             sd_backend = StableDiffusionBackend(unet, scheduler)
             denoise_ctx.unet = unet
@@ -618,7 +620,7 @@ def flux_denoise_image(
     denoise_mask: torch.Tensor | None = None,
     control: FluxControlNet | list[FluxControlNet] | None = None,
     controlnet_vae: VAEModel | None = None,
-    ip_adapter: IPAdapter | list[IPAdapter] | None = None,
+    ip_adapter: IPAdapter | Reference | list[IPAdapter] | None = None,
     control_lora: Optional[ControlLoRAModel] = None,
     seed: int = 123454321,
     width: int = 1024,
@@ -794,7 +796,8 @@ def flux_denoise_image(
         # Finally, load the ControlNet models and initialize the ControlNet extensions.
         controlnet_extensions: list[XLabsControlNetExtension | InstantXControlNetExtension] = []
         for controlnet, controlnet_cond in zip(controlnets, controlnet_conds, strict=True):
-            model = controlnet.control_model.model
+            model = exit_stack.enter_context(controlnet.control_model)
+            model.to(dtype=dtype)
 
             if isinstance(model, XLabsControlNetFlux):
                 controlnet_extensions.append(
@@ -802,8 +805,8 @@ def flux_denoise_image(
                         model=model,
                         controlnet_cond=controlnet_cond,
                         weight=controlnet.control_weight,
-                        begin_step_percent=controlnet.begin_step_percent,
-                        end_step_percent=controlnet.end_step_percent,
+                        begin_step_percent=controlnet.apply_range.begin_step_percent,
+                        end_step_percent=controlnet.apply_range.end_step_percent,
                     )
                 )
             elif isinstance(model, InstantXControlNetFlux):
@@ -818,8 +821,8 @@ def flux_denoise_image(
                         controlnet_cond=controlnet_cond,
                         instantx_control_mode=instantx_control_mode,
                         weight=controlnet.control_weight,
-                        begin_step_percent=controlnet.begin_step_percent,
-                        end_step_percent=controlnet.end_step_percent,
+                        begin_step_percent=controlnet.apply_range.begin_step_percent,
+                        end_step_percent=controlnet.apply_range.end_step_percent,
                     )
                 )
             else:
@@ -839,17 +842,23 @@ def flux_denoise_image(
         for ip_adapter_field, pos_image_prompt_clip_embed, neg_image_prompt_clip_embed in zip(
             ip_adapter_fields, pos_image_prompt_clip_embeds, neg_image_prompt_clip_embeds, strict=True
         ):
-            ip_adapter_model = ip_adapter_field.ip_adapter_model.model
+            if isinstance(ip_adapter_field, Reference):
+                ip_adapter_model = ip_adapter_field.flux_model(pos_image_prompt_clip_embed.device, dtype)
+                begin, end = ip_adapter_field.begin_step_percent, ip_adapter_field.end_step_percent
+            else:
+                ip_adapter_model = exit_stack.enter_context(ip_adapter_field.ip_adapter_model)
+                begin = ip_adapter_field.apply_range.begin_step_percent
+                end = ip_adapter_field.apply_range.end_step_percent
             assert isinstance(ip_adapter_model, XlabsIpAdapterFlux)
             ip_adapter_model = ip_adapter_model.to(dtype=dtype)
-            if ip_adapter_field.mask is not None:
+            if getattr(ip_adapter_field, "mask", None) is not None:
                 raise ValueError("IP-Adapter masks are not yet supported in Flux.")
             ip_adapter_extension = XLabsIPAdapterExtension(
                 model=ip_adapter_model,
                 image_prompt_clip_embed=pos_image_prompt_clip_embed,
                 weight=ip_adapter_field.weight,
-                begin_step_percent=ip_adapter_field.begin_step_percent,
-                end_step_percent=ip_adapter_field.end_step_percent,
+                begin_step_percent=begin,
+                end_step_percent=end,
             )
             ip_adapter_extension.run_image_proj(dtype=dtype)
             pos_ip_adapter_extensions.append(ip_adapter_extension)
@@ -858,8 +867,8 @@ def flux_denoise_image(
                 model=ip_adapter_model,
                 image_prompt_clip_embed=neg_image_prompt_clip_embed,
                 weight=ip_adapter_field.weight,
-                begin_step_percent=ip_adapter_field.begin_step_percent,
-                end_step_percent=ip_adapter_field.end_step_percent,
+                begin_step_percent=begin,
+                end_step_percent=end,
             )
             ip_adapter_extension.run_image_proj(dtype=dtype)
             neg_ip_adapter_extensions.append(ip_adapter_extension)
@@ -881,7 +890,7 @@ def flux_denoise_image(
     def _normalize_ip_adapter_fields() -> list[IPAdapter]:
         if ip_adapter is None:
             return []
-        elif isinstance(ip_adapter, IPAdapter):
+        elif isinstance(ip_adapter, (IPAdapter, Reference)):
             return [ip_adapter]
         elif isinstance(ip_adapter, list):
             return ip_adapter
@@ -924,7 +933,11 @@ def flux_denoise_image(
                 pos_images.append(pos_image)
                 neg_images.append(neg_image)
 
-            with ip_adapter_field.image_encoder_model as image_encoder_model:
+            with ExitStack() as stack:
+                if isinstance(ip_adapter_field, Reference):
+                    image_encoder_model = ip_adapter_field.encoder(device, inference_dtype)
+                else:
+                    image_encoder_model = stack.enter_context(ip_adapter_field.image_encoder_model)
                 assert isinstance(image_encoder_model, CLIPVisionModelWithProjection)
 
                 clip_image: torch.Tensor = clip_image_processor(images=pos_images, return_tensors="pt").pixel_values

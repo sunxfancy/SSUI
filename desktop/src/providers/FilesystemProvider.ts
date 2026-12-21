@@ -1,3 +1,4 @@
+import { defaults as trainingDefaults } from '../studio'
 import { TreeNodeInfo } from "@blueprintjs/core";
 import { readDir, writeTextFile, remove } from '@tauri-apps/plugin-fs';
 import { join } from '@tauri-apps/api/path';
@@ -83,7 +84,11 @@ export class TauriFilesystemProvider implements IFilesystemProvider {
                 throw new Error('File name is empty');
             }
             const fullPath = await join(parentPath, name);
-            await writeTextFile(fullPath, '');
+            if (/\.loratrain$/i.test(name)) {
+                await writeTextFile(fullPath, JSON.stringify(trainingDefaults, null, 2), {createNew:true});
+            } else {
+                await writeTextFile(fullPath, '');
+            }
             return fullPath;
         } catch (error) {
             console.error('Error creating file:', error);

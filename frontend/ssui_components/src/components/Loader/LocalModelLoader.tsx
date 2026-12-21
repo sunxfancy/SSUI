@@ -1,4 +1,4 @@
-import { LoraFields, loraParams } from './LoraFields';
+import { LoraFields, loraParams, emptyStack, Stack } from './LoraFields';
 import React from 'react';
 import { FormGroup, InputGroup } from '@blueprintjs/core';
 import { IComponent } from '../IComponent';
@@ -7,6 +7,7 @@ import { registerComponent, ComponentRegister } from '../ComponentsManager';
 type Field = { key: string; label: string; optional?: boolean };
 const folder: Field = { key: 'model_path', label: 'Model folder' };
 const specs: { name: string; type: string; fields: Field[]; lora?: boolean; dual?: boolean; method?: string }[] = [
+    { name: 'LTXAdaptersLoader', type: 'ssui_video.LTX2.LTXAdapters', fields: [], lora: true },
     { name: 'WanVideoModelLoader', type: 'ssui_video.Wan.WanVideoModel', fields: [], lora: true, dual: false, method: 'load' },
     { name: 'Wan2T2VModelLoader', type: 'ssui_video.Wan2.Wan2T2VModel', fields: [], lora: true, dual: false, method: 'load' },
     { name: 'Wan2I2VModelLoader', type: 'ssui_video.Wan2.Wan2I2VModel', fields: [], lora: true, dual: false, method: 'load' },
@@ -31,9 +32,9 @@ const specs: { name: string; type: string; fields: Field[]; lora?: boolean; dual
 ];
 
 specs.forEach(spec => {
-    class LocalModelLoader extends IComponent<{}, { values: Record<string, string>; loraPath: string; loraWeight: number; lowPath: string; lowWeight: number }> {
-        protected persistedFields: ('values' | 'loraPath' | 'loraWeight' | 'lowPath' | 'lowWeight')[] = ['values', 'loraPath', 'loraWeight', 'lowPath', 'lowWeight'];
-        state = { values: {} as Record<string, string>, loraPath: '', loraWeight: 1, lowPath: '', lowWeight: 1 };
+    class LocalModelLoader extends IComponent<{}, Stack & { lowStack: Stack; values: Record<string, string>; loraPath: string; loraWeight: number; lowPath: string; lowWeight: number }> {
+        protected persistedFields: ('extras' | 'disabled' | 'lowStack' | 'values' | 'loraPath' | 'loraWeight' | 'lowPath' | 'lowWeight')[] = ['extras', 'disabled', 'lowStack', 'values', 'loraPath', 'loraWeight', 'lowPath', 'lowWeight'];
+        state = { ...emptyStack(), lowStack: emptyStack(), values: {} as Record<string, string>, loraPath: '', loraWeight: 1, lowPath: '', lowWeight: 1 };
         onExecute() {
             const params: Record<string, string | number> = {};
             for (const field of spec.fields) {
@@ -41,8 +42,8 @@ specs.forEach(spec => {
                 if (!value.trim() && !field.optional) throw new Error(`Select ${field.label.toLowerCase()}`);
                 if (value.trim()) params[field.key] = value;
             }
-            if (spec.lora) Object.assign(params, loraParams(this.state.loraPath, this.state.loraWeight, spec.dual ? 'high_noise_' : ''));
-            if (spec.dual) Object.assign(params, loraParams(this.state.lowPath, this.state.lowWeight, 'low_noise_'));
+            if (spec.lora) Object.assign(params, loraParams(this.state.loraPath, this.state.loraWeight, spec.dual ? 'high_noise_' : '', this.state));
+            if (spec.dual) Object.assign(params, loraParams(this.state.lowPath, this.state.lowWeight, 'low_noise_', this.state.lowStack));
             return { function: spec.type + '.' + (spec.method || 'load'), params };
         }
         render() {
@@ -51,10 +52,11 @@ specs.forEach(spec => {
                     value={this.state.values[field.key] || ''}
                     onChange={event => this.setState({ values: { ...this.state.values, [field.key]: event.target.value } })} />
             </FormGroup>)}
-                {spec.lora && <LoraFields path={this.state.loraPath} weight={this.state.loraWeight}
+                {spec.lora && <LoraFields extras={this.state.extras} disabled={this.state.disabled} onStack={stack => this.setState(stack)}
+                    path={this.state.loraPath} weight={this.state.loraWeight}
                     label={spec.dual ? '高噪声 LoRA' : 'LoRA'}
                     onPath={loraPath => this.setState({ loraPath })} onWeight={loraWeight => this.setState({ loraWeight })} />}
-                {spec.dual && <LoraFields path={this.state.lowPath} weight={this.state.lowWeight} label="低噪声 LoRA"
+                {spec.dual && <LoraFields {...this.state.lowStack} onStack={lowStack => this.setState({ lowStack })} path={this.state.lowPath} weight={this.state.lowWeight} label="低噪声 LoRA"
                     onPath={lowPath => this.setState({ lowPath })} onWeight={lowWeight => this.setState({ lowWeight })} />}
             </div>;
         }
