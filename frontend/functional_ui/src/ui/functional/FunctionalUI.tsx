@@ -26,6 +26,7 @@ interface FunctionalUIState {
     isOpen: boolean;
     root_path: string;
     running: boolean;
+    cancelled: boolean;
     runError: string | null;
     hasRun: boolean;
 }
@@ -35,7 +36,7 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
     state: FunctionalUIState = {
         functions: null, loading: true, error: null, selectedFunc: undefined,
         isOpen: Boolean(this.props.autoOpenDetails), root_path: '', running: false,
-        runError: null, hasRun: false,
+        runError: null, hasRun: false, cancelled: false,
     };
 
     private refInputs = new Map<string, React.RefObject<ComponentTabRef>>();
@@ -66,7 +67,7 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
         this.runPending = false;
         this.refInputs.clear();
         this.refOutputs.clear();
-        this.setState({ loading: true, error: null, functions: null, running: false, runError: null, hasRun: false });
+        this.setState({ loading: true, error: null, functions: null, running: false, runError: null, hasRun: false, cancelled: false });
         try {
             const response = await fetch('/api/script?' + new URLSearchParams({ script_path: this.props.path }), { signal: request.signal });
             if (!response.ok) throw new Error(`无法读取脚本信息（${response.status}）`);
@@ -106,7 +107,7 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
         this.executeRequest?.abort();
         this.refInputs.clear();
         this.refOutputs.clear();
-        this.setState({ selectedFunc: func, running: false, runError: null, hasRun: false });
+        this.setState({ selectedFunc: func, running: false, runError: null, hasRun: false, cancelled: false });
     };
 
     toggleDetails = () => this.setState(state => ({ isOpen: !state.isOpen }));
@@ -123,7 +124,7 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
         const request = new AbortController();
         this.executeRequest = request;
         this.runPending = true;
-        this.setState({ running: true, runError: null });
+        this.setState({ running: true, runError: null, cancelled: false });
         try {
             const params: Record<string, unknown> = {};
             for (const key of Object.keys(meta.params)) {
@@ -145,6 +146,10 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
             const data = await response.json() as unknown;
             if (request !== this.executeRequest || request.signal.aborted) return;
             if (!Array.isArray(data)) {
+                if (data && typeof data === 'object' && 'cancelled' in data && data.cancelled === true) {
+                    this.setState({ cancelled: true });
+                    return;
+                }
                 const message = data && typeof data === 'object' && 'error' in data
                     ? String((data as { error: unknown }).error)
                     : '执行器返回了无法识别的结果格式';
@@ -234,6 +239,7 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
             <Collapse isOpen={this.state.isOpen} keepChildrenMounted><div className="functional-ui-details-shell">
                 <SharedSettings name={`${selected}/details`}><DetailsPanel key={`${this.props.path}:${selected}`} path={this.props.path} selected={selected} ref={this.details} /></SharedSettings>
             </div></Collapse>
+            {this.state.cancelled && <Callout role="status">任务已取消</Callout>}
             {this.state.runError && <Callout role="alert" className="functional-ui-run-error" intent="danger" icon="error" title="运行失败">{this.state.runError}</Callout>}
             {selectedMeta.conversation && <ContextEditor name={selected} conversation={selectedMeta.conversation} disabled={this.state.running} />}
             <div className="functional-ui-stage">
