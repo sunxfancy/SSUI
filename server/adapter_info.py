@@ -8,14 +8,13 @@ import os
 from functools import lru_cache
 import re
 
-from PIL import Image, ImageOps
-
 
 def _preview(path):
     for suffix in (".preview.png", ".preview.jpg", ".png", ".jpg", ".jpeg", ".webp"):
         file = path.with_suffix(suffix)
         if file.is_symlink() or not file.is_file():
             continue
+        from PIL import Image, ImageOps
         try:
             with Image.open(file) as image:
                 if image.width * image.height > 32_000_000:

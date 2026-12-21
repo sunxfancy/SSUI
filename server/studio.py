@@ -11,7 +11,6 @@ from typing import Literal
 import uuid
 
 from fastapi import APIRouter, HTTPException, Depends, Request
-from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, model_validator
 
 def desktop_only(request: Request):
@@ -114,6 +113,8 @@ class Job(BaseModel):
 
 
 def decode_image(data):
+    from PIL import Image, ImageOps
+
     try:
         raw = base64.b64decode(data.partition(",")[2], validate=True)
         with Image.open(io.BytesIO(raw), formats=["PNG", "JPEG", "WEBP"]) as image:
@@ -132,6 +133,7 @@ def encode_image(image):
 
 @router.post("/edges")
 def edges(sample: Sample):
+    from PIL import Image
     import cv2
     import numpy as np
     try:
@@ -189,7 +191,7 @@ def status(key: str):
     if running and state["phase"] in ("done", "error", "cancelled", "interrupted"):
         return dict(state, phase="finishing")
     if state["phase"] == "done":
-        state["preview"] = encode_image(Image.open(folder / "result.png"))
+        state["preview"] = "data:image/png;base64," + base64.b64encode((folder / "result.png").read_bytes()).decode()
     elif state["phase"] not in ("error", "cancelled", "interrupted") and not running:
         return dict(state, phase="interrupted", error="训练进程已退出，可从完整检查点继续" if state.get("resumeSteps")
                     else "Worker exited. " + str(folder / "run.log"))
