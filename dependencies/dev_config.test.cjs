@@ -106,3 +106,15 @@ test('managed CUDA checkouts respect overrides and keep the site out of global P
   assert.ok(!env.PYTHONPATH.includes(sources));
   assert.equal(env.SSUI_ACE_STEP_SOURCE, undefined);
 });
+
+test('CUDA cache paths resolve relative to the selected profile', t => {
+  const repo = fixture(t);
+  const dir = path.join(repo, 'profiles');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'cuda.json'), JSON.stringify({
+    TRITON_CACHE_DIR: 'triton', TORCHINDUCTOR_CACHE_DIR: 'inductor',
+  }));
+  const env = resolveConfig({SSUI_DEV_CONFIG: 'profiles/cuda.json'}, repo);
+  assert.equal(env.TRITON_CACHE_DIR, path.join(dir, 'triton'));
+  assert.equal(env.TORCHINDUCTOR_CACHE_DIR, path.join(dir, 'inductor'));
+});

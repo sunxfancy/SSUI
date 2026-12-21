@@ -11,7 +11,9 @@ function resolveConfig(env = process.env, repo = root, home = os.homedir()) {
   const local = read(configPath);
   const config = { ...machine, ...local };
   const result = { ...env };
-  for (const key of ['SSUI_VENV_PATH', 'SSUI_MODEL_DIR', 'TEST_DATA_DIR', 'HF_HOME', 'TORCH_HOME']) {
+  for (const key of ['SSUI_VENV_PATH', 'SSUI_MODEL_DIR', 'TEST_DATA_DIR', 'HF_HOME', 'TORCH_HOME',
+    'TRITON_CACHE_DIR', 'HF_MODULES_CACHE', 'TORCHINDUCTOR_CACHE_DIR',
+    'FLEX_GEMM_AUTOTUNE_CACHE_PATH', 'MODELSCOPE_CACHE']) {
     const value = env[key] || config[key];
     if (value !== undefined) {
       if (typeof value !== 'string' || !value.trim()) throw new Error(`Invalid path: ${key}`);
