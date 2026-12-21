@@ -3,6 +3,7 @@ import argparse
 import json
 import sys
 import time
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +21,6 @@ def main():
     parser.add_argument('--output', default='artifacts/cosyvoice2/output.wav')
     args = parser.parse_args()
     if args.device == 'cpu':
-        import os
         os.environ['CUDA_VISIBLE_DEVICES'] = ''
     import torch
     import soundfile as sf
@@ -29,9 +29,14 @@ def main():
     from ssui_voice.Cosyvoice import CosyVoiceModel, GenVoice
     from ssui.base import Audio
     from ssui.config import SSUIConfig
+    shared = Path(os.environ.get("SSUI_MODEL_DIR", ROOT / "models")) / "CosyVoice2-0.5B"
+    required = ("llm.pt", "flow.pt", "hift.pt", "campplus.onnx", "speech_tokenizer_v2.onnx",
+                "cosyvoice2.yaml", "CosyVoice-BlankEN/model.safetensors", "CosyVoice-BlankEN/config.json")
+    if not args.model and all((shared / name).is_file() for name in required):
+        args.model = str(shared)
     if not args.model:
         from huggingface_hub import snapshot_download
-        args.model = snapshot_download('FunAudioLLM/CosyVoice2-0.5B', local_dir=ROOT / 'models/CosyVoice2-0.5B',
+        args.model = snapshot_download('FunAudioLLM/CosyVoice2-0.5B', local_dir=shared, revision="eec1ae6c79877dbd9379285cf8789c9e0879293d",
                                        ignore_patterns=['*.zip', '*.plan', '*.engine', '*.trt', 'llm.onnx', 'flow.decoder*.onnx'])
     torch.set_num_threads(4)
     model = CosyVoiceModel.load(args.model)

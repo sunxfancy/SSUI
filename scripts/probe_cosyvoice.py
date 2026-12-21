@@ -21,7 +21,7 @@ PROMPT_TEXT = "希望你以后能够做的比我还好呦。"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model-dir", type=Path, default=ROOT / ".build/models/CosyVoice2-0.5B")
+    parser.add_argument("--model-dir", type=Path, default=Path(os.environ.get("SSUI_MODEL_DIR", ROOT / ".build/models")) / "CosyVoice2-0.5B")
     parser.add_argument("--prompt", type=Path)
     parser.add_argument("--prompt-text", default=PROMPT_TEXT)
     parser.add_argument("--text", default="你好，这是使用 AMD 显卡生成的语音。欢迎使用语音合成。")

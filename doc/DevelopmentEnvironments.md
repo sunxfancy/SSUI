@@ -23,6 +23,22 @@
 
 ## 一份配置供多个 worktree 使用
 
+在 `~/.ssui-dev/config.json` 中设置 `"SSUI_MODEL_DIR": "./models"` 后，从各工作树运行
+`yarn dev:paths` 核对绝对路径。用 `yarn models:list` 查看该目录各项大小，同一文件的硬链接只计一次，
+未完成下载单列。此命令不统计独立的 Hugging Face、Torch 缓存，也不校验权重完整性。
+
+通过根目录 Yarn 脚本启动时，Wan 1.3B 使用 `wan-mac/`，AnimateDiff 本地加载使用
+`video-smoke/`，CosyVoice2 使用 `CosyVoice2-0.5B/`。直接运行 Python 需自行设置
+`SSUI_MODEL_DIR`。已有文件可在同一卷内用硬链接共享，配置文件单独复制。
+硬链接共享文件内容，升级时请使用新文件替换，避免原地修改。不同版本的模型可用显式路径隔离。
+
+以下命令可在断网时核对共享目录中的视频权重。
+
+```sh
+yarn test:video:smoke --local-files-only --download-only
+yarn test:wan:smoke --local-files-only --download-only
+```
+
 将示例文件复制到自己选择的机器配置位置，修改其中路径。在各终端设置：
 
 ```powershell

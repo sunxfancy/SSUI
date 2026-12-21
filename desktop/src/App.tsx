@@ -72,7 +72,7 @@ const App = () => {
     }
 
     const addModel = () => {
-        tabWindowManagerRef.current?.openReactComponent(<ModelAddingPage />, "添加模型");
+        tabWindowManagerRef.current?.openReactComponent(<ModelAddingPage />, i18n.t("acquire.title"), "model-acquisition");
     }
 
     const openSettings = () => {
@@ -100,7 +100,7 @@ const App = () => {
             <Allotment>
                 <Allotment.Pane preferredSize={360} minSize={360} maxSize={500}>
                     <div style={{ display: 'flex', height: '100%' }}>
-                        <Navbar navIndex={navIndex} updateNavIndex={setNavIndex} openSettings={openSettings} />
+                        <Navbar acquireModels={addModel} navIndex={navIndex} updateNavIndex={setNavIndex} openSettings={openSettings} />
                         {/*<GenerateNavContent></GenerateNavContent>*/}
                         <div style={{ width: '100%', overflow: 'hidden' }}>
                             <TabPanel

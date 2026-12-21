@@ -1,11 +1,13 @@
-import { useState } from 'react';
-import { Tabs, Tab, Card, Elevation } from '@blueprintjs/core';
+import { useState, useEffect } from 'react';
+import Queue from "../Queue";
+import { Button, Tabs, Tab, Card, Elevation } from '@blueprintjs/core';
 import CivitaiModels from './CivitaiModels';
 import LocalModels from './LocalModels/index.tsx';
 import HuggingfaceModels from './HuggingfaceModels';
 import { TauriModelsProvider } from '../../providers/TauriModelsProvider';
 import { ModelsProvider } from '../../providers/IModelsProvider';
-import type { IDownloaderProvider } from '../../providers/IDownloaderProvider';
+import { TauriDownloaderProvider } from '../../providers/TauriDownloaderProvider';
+import type { DownloadTask, IDownloaderProvider } from '../../providers/IDownloaderProvider';
 import styles from './style.module.css';
 import PresetModels from './PresetModels/index.tsx';
 import { useTranslation } from 'react-i18next';
@@ -16,8 +18,39 @@ interface ModelAddingPageProps {
     downloaderProvider?: IDownloaderProvider;
 }
 
+function NativeDownloads({ provider }: { provider?: IDownloaderProvider }) {
+    const [items, setItems] = useState<DownloadTask[]>([]);
+    const { t } = useTranslation();
+    useEffect(() => {
+        let active = true;
+        const refresh = async () => {
+            try {
+                const tasks = await source.getDownloadTasks();
+                if (active) setItems([...tasks]);
+            } catch (err) {
+                if (active) console.warn(err);
+            }
+        };
+        const source: IDownloaderProvider = provider ?? new TauriDownloaderProvider(refresh);
+        void refresh();
+        return () => {
+            active = false;
+            if (!provider && source instanceof TauriDownloaderProvider) source.destroy();
+        };
+    }, [provider]);
+    if (!items.length) return null;
+    return <section>
+        <h3>Civitai</h3>
+        {items.map(item => <p key={item.id}>
+            {item.model.name} · {t('queue.status.' + (item.status === 'pending' ? 'waiting' :
+                item.status === 'downloading' ? 'processing' : item.status))} · {item.progress}% {item.error}
+        </p>)}
+    </section>;
+}
+
 const ModelAddingPage: React.FC<ModelAddingPageProps> = ({ initialTab = 'preset', modelsProvider: suppliedModelsProvider, downloaderProvider }) => {
     const [selectedTabId, setSelectedTabId] = useState<string>(initialTab);
+    const [tasks, showTasks] = useState(false);
     const { t } = useTranslation();
     const [defaultModelsProvider] = useState(() => suppliedModelsProvider ?? new TauriModelsProvider());
     const modelsProvider = suppliedModelsProvider ?? defaultModelsProvider;
@@ -71,6 +104,14 @@ const ModelAddingPage: React.FC<ModelAddingPageProps> = ({ initialTab = 'preset'
 
     return (
         <div className={styles.ModelAdding}>
+            <header className={styles.header}>
+                <h2>{t('acquire.title')}</h2>
+                <Button icon={tasks ? 'arrow-left' : 'download'} onClick={() => showTasks(!tasks)}>
+                    {t(tasks ? 'acquire.browse' : 'acquire.tasks')}
+                </Button>
+            </header>
+            {tasks && <><NativeDownloads provider={downloaderProvider} /><Queue downloadsOnly /></>}
+            <div hidden={tasks}>
             <Tabs
                 id="ModelAddingTabs"
                 selectedTabId={selectedTabId}
@@ -89,7 +130,7 @@ const ModelAddingPage: React.FC<ModelAddingPageProps> = ({ initialTab = 'preset'
                 />
                 <Tab
                     id="huggingface"
-                    title="Huggingface"
+                    title="Hugging Face"
                     panel={renderHuggingfaceTab()}
                 />
                 <Tab
@@ -103,6 +144,7 @@ const ModelAddingPage: React.FC<ModelAddingPageProps> = ({ initialTab = 'preset'
                     panel={renderLocalModelsTab()}
                 />
             </Tabs>
+            </div>
         </div>
     );
 };

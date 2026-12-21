@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "extensions/Video"))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model-dir", type=Path, default=ROOT / "models/video-smoke")
+    parser.add_argument("--model-dir", type=Path, default=Path(os.environ.get("SSUI_MODEL_DIR", ROOT / "models")) / "video-smoke")
     parser.add_argument("--output", type=Path, default=ROOT / "output/video-smoke")
     parser.add_argument("--size", type=int, default=128)
     parser.add_argument("--frames", type=int, default=4)
@@ -36,8 +36,15 @@ def main():
     for key in ("sd1", "animatediff"):
         entry = manifest[key]
         print(f"Model: {entry['repo']} @ {entry['revision']}", flush=True)
-        paths.append(hf_hub_download(entry["repo"], entry["file"], revision=entry["revision"],
-                                    local_dir=args.model_dir / key, local_files_only=args.local_files_only))
+        folder = args.model_dir / key
+        local = folder / entry["file"]
+        if key == "sd1" and not local.exists():
+            local = folder / "dreamshaper_8.safetensors"
+        if local.is_file() and entry.get("sha256"):
+            paths.append(str(local))
+        else:
+            paths.append(hf_hub_download(entry["repo"], entry["file"], revision=entry["revision"],
+                                         local_dir=folder, local_files_only=args.local_files_only))
         if entry.get("sha256"):
             digest = hashlib.sha256()
             with open(paths[-1], "rb") as source:
