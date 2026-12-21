@@ -9,6 +9,7 @@ import './Motion/MotionClipPreview';
 import './Mesh/MeshArtifact';
 import './Loader/SDLoader';
 import './Loader/ControlNetLoader';
+import './Loader/TrainingLoader';
 import './Base/ListContainer';
 import './Base/ScalarComponents';
 import './Base/RandomIntegerEditor';

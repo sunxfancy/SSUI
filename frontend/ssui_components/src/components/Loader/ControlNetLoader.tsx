@@ -15,6 +15,12 @@ interface ControlNetLoaderState {
     filePath: string;
     imagePath: string;
     weight: number;
+    begin: number;
+    end: number;
+    preprocess: string;
+    resize: string;
+    mode: string;
+    unionMode: number;
     vaePath: string;
     models: ControlNetModel[];
     vaeModels: ControlNetModel[];
@@ -41,11 +47,12 @@ function getControlNetLoader(
         ControlNetLoaderProps,
         ControlNetLoaderState
     > {
-        protected persistedFields: (keyof ControlNetLoaderState)[] = ['filePath', 'imagePath', 'weight', 'vaePath'];
+        protected persistedFields: (keyof ControlNetLoaderState)[] = ['filePath', 'imagePath', 'weight', 'vaePath', 'begin', 'end', 'preprocess', 'resize', 'mode', 'unionMode'];
         state: ControlNetLoaderState = {
             filePath: '',
             imagePath: '',
             weight: 1.0,
+            begin: 0, end: 1, preprocess: 'none', resize: 'just_resize', mode: 'balanced', unionMode: -1,
             vaePath: '',
             models: [],
             vaeModels: [],
@@ -103,7 +110,7 @@ function getControlNetLoader(
             formData.append('file', file);
             try {
                 const response = await fetch(
-                    `/files/upload?script_path=${this.props.script_path}`,
+                    `/files/upload?script_path=${encodeURIComponent(this.props.script_path)}`,
                     { method: 'POST', body: formData },
                 );
                 const data = await response.json();
@@ -116,7 +123,12 @@ function getControlNetLoader(
         };
 
         onExecute() {
+            validateWindow(this.state);
             const params: any = {
+                begin_step_percent: this.state.begin, end_step_percent: this.state.end,
+                preprocess: this.state.preprocess,
+                resize_mode: this.state.resize,
+                ...(withVae ? { instantx_control_mode: this.state.unionMode } : { control_mode: this.state.mode }),
                 path: this.state.filePath,
                 image_path: this.state.imagePath,
                 weight: this.state.weight,
@@ -169,6 +181,28 @@ function getControlNetLoader(
                         (event) =>
                             this.setState({ filePath: event.target.value }),
                     )}
+                    <input aria-label="ControlNet 路径" style={{ width: '100%' }}
+                        placeholder="权重文件或 Diffusers 目录" value={this.state.filePath}
+                        onChange={e => this.setState({ filePath: e.target.value })} />
+                    <label>预处理 <select value={this.state.preprocess} onChange={e => this.setState({ preprocess: e.target.value })}>
+                        <option value="none">原始控制图</option><option value="canny">Canny 边缘</option>
+                    </select></label>
+                    <label>尺寸匹配 <select value={this.state.resize} onChange={e => this.setState({resize: e.target.value})}>
+                        <option value="just_resize">缩放</option>
+                        <option value="crop_resize">居中裁剪</option>
+                        <option value="fill_resize">等比填充</option>
+                        <option value="just_resize_simple">简单缩放</option>
+                    </select></label>
+                    {withVae ? <label>InstantX 模式编号（-1 关闭）
+                        <input type="number" min={-1} step={1} value={this.state.unionMode}
+                            onChange={e => this.setState({unionMode: e.target.valueAsNumber})} /></label> :
+                        <label>控制模式 <select value={this.state.mode} onChange={e => this.setState({mode: e.target.value})}>
+                            <option value="balanced">均衡</option>
+                            <option value="more_prompt">提示词优先</option>
+                            <option value="more_control">控制图优先</option>
+                            <option value="unbalanced">仅正向控制</option>
+                        </select></label>}
+                    <WindowFields {...this.state} update={(begin,end) => this.setState({begin,end})} />
                     {withVae &&
                         this.renderModelSelect(
                             vaeModels,
@@ -177,6 +211,10 @@ function getControlNetLoader(
                             (event) =>
                                 this.setState({ vaePath: event.target.value }),
                         )}
+                    {withVae && <input style={{width:'100%'}} placeholder="InstantX VAE 路径" value={this.state.vaePath}
+                        onChange={e => this.setState({vaePath:e.target.value})} />}
+                    <input style={{width:'100%'}} placeholder="控制图片路径" value={this.state.imagePath}
+                        onChange={e => this.setState({imagePath:e.target.value})} />
                     <div style={{ marginBottom: '8px' }}>
                         <input
                             type="file"
@@ -188,7 +226,7 @@ function getControlNetLoader(
                     {this.state.imagePath && (
                         <div style={{ marginBottom: '8px' }}>
                             <img
-                                src={'/file?path=' + this.state.imagePath}
+                                src={'/file?path=' + encodeURIComponent(this.state.imagePath)}
                                 alt="control image preview"
                                 style={{ maxWidth: '100%', height: 'auto' }}
                             />
@@ -251,3 +289,70 @@ function getControlNetLoader(
         ),
     } as ComponentRegister,
 ].forEach(registerComponent);
+
+
+type WindowSettings = { begin: number; end: number; weight: number };
+
+function validateWindow({ begin, end, weight }: WindowSettings) {
+    if (!(begin >= 0 && begin < end && end <= 1 && weight >= -1 && weight <= 2))
+        throw new Error('请检查权重和生效区间，起点必须小于终点');
+}
+
+function WindowFields({ begin, end, update }: WindowSettings & { update: (a: number, b: number) => void }) {
+    return <div style={{ display: 'flex', gap: 8, margin: '8px 0' }}>
+        <label>开始 <input type="number" min={0} max={1} step={.05} value={begin}
+            onChange={e => update(e.target.valueAsNumber, end)} /></label>
+        <label>结束 <input type="number" min={0} max={1} step={.05} value={end}
+            onChange={e => update(begin, e.target.valueAsNumber)} /></label>
+    </div>;
+}
+
+type RefState = WindowSettings & { path: string; encoder: string; image: string; error: string };
+
+function referenceLoader(family: string) {
+    return class ReferenceLoader extends PersistentComponent<ControlNetLoaderProps, RefState> {
+        protected persistedFields: (keyof RefState)[] = ['path','encoder','image','weight','begin','end'];
+        state = { path: '', encoder: '', image: '', weight: .7, begin: 0, end: 1, error: '' };
+        onExecute() {
+            validateWindow(this.state);
+            const { path, encoder, image, weight, begin, end } = this.state;
+            return { function: 'ssui_image.' + family + '.' + family + 'IPAdapter.load',
+                params: { path: path.trim(), encoder_path: encoder.trim(), image_path: image.trim(),
+                    weight, begin_step_percent: begin, end_step_percent: end } };
+        }
+        async upload(file?: File) {
+            if (!file) return;
+            const body = new FormData();
+            body.append('file', file);
+            try {
+                const response = await fetch('/files/upload?script_path=' + encodeURIComponent(this.props.script_path), { method: 'POST', body });
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error('参考图上传失败');
+                this.setState({ image: result.path, error: '' });
+            } catch (err) { this.setState({ error: String(err) }); }
+        }
+        render() {
+            const { path, encoder, image, weight, error } = this.state;
+            return <div style={{ display: 'grid', gap: 6 }}>
+                <label>{family === 'Flux' ? 'XLabs' : family} IP-Adapter
+                    <input style={{ width: '100%' }} placeholder="适配器 .safetensors" value={path}
+                        onChange={e => this.setState({ path: e.target.value })} /></label>
+                <label>CLIP Vision<input style={{ width: '100%' }} placeholder="图像编码器目录" value={encoder}
+                    onChange={e => this.setState({ encoder: e.target.value })} /></label>
+                <label>参考图<input value={image} placeholder="本地图片路径" style={{ width: '100%' }}
+                    onChange={e => this.setState({ image: e.target.value })} /></label>
+                <input type="file" accept="image/*" onChange={e => this.upload(e.target.files?.[0])} />
+                {error && <div role="alert">{error}</div>}
+                {image && <img src={'/file?path=' + encodeURIComponent(image)} alt="参考图" style={{maxWidth:'100%',maxHeight:180}} />}
+                <label>参考权重 {weight.toFixed(2)}<input style={{width:'100%'}} type="range" min={0} max={2}
+                    step={.05} value={weight} onChange={e => this.setState({weight:e.target.valueAsNumber})} /></label>
+                <WindowFields {...this.state} update={(begin,end) => this.setState({begin,end})} />
+            </div>;
+        }
+    };
+}
+
+for (const family of ['SD1','SDXL','Flux']) {
+    registerComponent({ name: family + 'IPAdapterLoader', type: 'ssui_image.' + family + '.' + family + 'IPAdapter',
+        port: 'input', component: referenceLoader(family) } as ComponentRegister);
+}

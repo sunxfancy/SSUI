@@ -3,19 +3,53 @@ import math
 from pathlib import Path
 
 
-def validate_lora(path: str = "", weight: float = 1.0) -> bool:
-    if not math.isfinite(weight):
-        raise ValueError("LoRA weight must be finite")
-    if not path or weight == 0:
-        return False
-    if not Path(path).is_file():
-        raise FileNotFoundError(f"LoRA checkpoint not found: {path}")
-    return True
+def adapter_pairs(path="", weight=1.0):
+    """Accept existing scalar inputs or parallel arrays, preserving user order."""
+    paths = path if isinstance(path, (list, tuple)) else [path]
+    weights = weight if isinstance(weight, (list, tuple)) else [weight] * len(paths)
+    if len(paths) != len(weights):
+        raise ValueError("LoRA path and weight counts must match")
+    pairs = []
+    for item, scale in zip(paths, weights):
+        if not isinstance(scale, (int, float)) or not math.isfinite(scale):
+            raise ValueError("LoRA weight must be finite")
+        if not isinstance(item, (str, Path)):
+            raise ValueError("Invalid LoRA path")
+        name = str(item).strip()
+        if name and scale:
+            pairs.append((name, scale))
+    return pairs
+
+
+def checkpoints(path="", weight=1.0):
+    pairs = adapter_pairs(path, weight)
+    for name, _ in pairs:
+        if not Path(name).is_file():
+            raise FileNotFoundError(f"LoRA checkpoint not found: {name}")
+    return pairs
+
+
+def validate_lora(path="", weight=1.0):
+    return bool(checkpoints(path, weight))
+
+
+def with_loras(model, adapters, *fields):
+    """Copy only the descriptors. Share the expensive managed weights."""
+    from copy import copy
+    result = copy(model)
+    for key in fields:
+        part = copy(getattr(model, key))
+        part.loras = [*part.loras, *adapters]
+        setattr(result, key, part)
+    return result
 
 
 def apply_manager_lora(manager, path="", weight=1.0):
-    if not validate_lora(path, weight):
-        return
+    for name, scale in checkpoints(path, weight):
+        _apply_manager(manager, name, scale)
+
+
+def _apply_manager(manager, path, weight):
     from diffsynth.models.utils import load_state_dict
     from diffsynth.models.lora import get_lora_loaders, GeneralLoRAFromPeft
     state = load_state_dict(path)
@@ -39,8 +73,13 @@ def apply_manager_lora(manager, path="", weight=1.0):
 
 
 def apply_dit_lora(module, path="", weight=1.0):
-    if not validate_lora(path, weight):
-        return
+    # Keep adapter tensors on CPU until every shape in the stack is checked.
+    prepared = [_prepare_dit(module, name, scale) for name, scale in checkpoints(path, weight)]
+    for loader, state, scale in prepared:
+        loader.load(module, state, alpha=scale)
+
+
+def _prepare_dit(module, path, weight):
     import torch
     from diffsynth.models.utils import load_state_dict
     from diffsynth.lora import GeneralLoRALoader
@@ -66,13 +105,33 @@ def apply_dit_lora(module, path="", weight=1.0):
         expected = (a.shape[0], b.shape[1], *a.shape[2:])
         if a.shape[1] != b.shape[0] or expected != tuple(target.shape):
             raise ValueError(f"LoRA shape mismatch for {name}")
-    loader.load(module, state, alpha=weight)
+    return loader, state, weight
 
 
 def apply_diffusers_lora(pipeline, path="", weight=1.0):
-    if not validate_lora(path, weight):
-        return
-    checkpoint = Path(path)
-    pipeline.load_lora_weights(str(checkpoint.parent), weight_name=checkpoint.name,
-                               adapter_name="ssui")
-    pipeline.set_adapters(["ssui"], adapter_weights=[weight])
+    names, weights = [], []
+    for index, (filename, scale) in enumerate(checkpoints(path, weight)):
+        checkpoint = Path(filename)
+        name = f"ssui_{index}" if index else "ssui"
+        pipeline.load_lora_weights(str(checkpoint.parent), weight_name=checkpoint.name,
+                                   adapter_name=name)
+        names.append(name)
+        weights.append(scale)
+    if names:
+        pipeline.set_adapters(names, adapter_weights=weights)
+
+
+def encoder_patches(encoder, adapters, prefix, cached_weights, quantized=False):
+    from contextlib import nullcontext
+    if not adapters:
+        return nullcontext()
+    from backend.patches.layer_patcher import LayerPatcher
+    return LayerPatcher.apply_smart_model_patches(
+        model=encoder,
+        patches=((item.lora.lora.model, item.weight) for item in adapters),
+        prefix=prefix,
+        dtype=next(encoder.parameters()).dtype,
+        cached_weights=cached_weights,
+        force_direct_patching=not quantized,
+        force_sidecar_patching=quantized,
+    )

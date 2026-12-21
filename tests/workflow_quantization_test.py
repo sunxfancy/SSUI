@@ -97,7 +97,7 @@ class QuantizationOptionTests(unittest.TestCase):
             "Hunyuan": ("HunyuanVideoModel", "HunyuanImageToVideoModel",
                         "HunyuanTextToVideo", "HunyuanImageToVideo"),
             "CogVideo": ("CogVideoModel", "CogVideoTextToVideo"),
-            "LTX2": ("LTX2TextToVideo", "LTX2ImageToVideo"),
+            "LTX2": ("LTX2TextToVideo", "LTX2ImageToVideo", "LTXAdapters"),
             "MiniMaxH3": ("H3TextToVideo", "H3ImageToVideo"),
         }
         modules = {}
@@ -306,7 +306,7 @@ class QuantizedAdapterTests(unittest.TestCase):
         quantize = Mock(side_effect=lambda model: pipeline.cuda.assert_not_called())
         with patch.object(module, "int8_quantizer", return_value=quantize), \
                 patch.dict(sys.modules, {**self.modules, "trellis.pipelines.trellis_image_to_3d": trellis}), \
-                patch("torch.cuda.is_available", return_value=True):
+                patch("torch.version.hip", None), patch("torch.cuda.is_available", return_value=True):
             result = module.TrellisModel.load("local-model", quantization="int8")
         self.assertIs(result.model, pipeline)
         self.assertEqual([c.args[0] for c in quantize.call_args_list], list(pipeline.models.values())[:3])

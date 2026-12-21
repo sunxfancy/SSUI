@@ -5,11 +5,15 @@ from typing import Optional
 
 import httpx
 from fastapi import APIRouter, Body, Request
+from pydantic import BaseModel
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from starlette.background import BackgroundTask
 
+from server.studio import router as studio_router
+
 router = APIRouter()
+router.include_router(studio_router)
 
 
 @router.get("/api/model")
@@ -21,9 +25,30 @@ async def model(request: Request, model_path: str):
     return data
 
 
+class AdapterMetadata(BaseModel):
+    preview: Optional[str]
+    triggers: list[str]
+    tags: list[str]
+    rank: Optional[str]
+    steps: Optional[str]
+    title: Optional[str]
+    base: Optional[str]
+
+
+@router.get("/api/adapter-info", response_model=AdapterMetadata)
+def adapter_metadata(request: Request, path: str):
+    from fastapi import HTTPException
+    from server.adapter_info import adapter_info, available_adapters
+    for item in available_adapters(request.app.state.config_service.get_installed_models()):
+        if item.path == path:
+            return adapter_info(item.path)
+    raise HTTPException(404, "Unknown installed LoRA")
+
+
 @router.get("/api/available_models")
-async def available_models(request: Request):
-    return request.app.state.config_service.get_installed_models()
+def available_models(request: Request):
+    from server.adapter_info import available_adapters
+    return available_adapters(request.app.state.config_service.get_installed_models())
 
 
 @router.post("/api/hf_download/{client_id}")
