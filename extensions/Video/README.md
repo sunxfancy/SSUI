@@ -509,3 +509,51 @@ environment containing OpenCV, trimesh, imageio, and imageio-ffmpeg.
 Run `yarn test:blender-scene` for the real Blender camera-solve/render test on
 the generated parallax clip. Set `BLENDER_EXECUTABLE` to a normal Blender binary
 or use the repository's Windows MSIX Blender launcher when installed.
+
+## HunyuanVideo 1.5 和 LongCat-Video
+
+在 `examples/advance/workflow-video-local.py` 中选择下列工作流。准备参数时不会下载模型。
+首次生成需要能访问对应模型仓库，或事先准备本地权重。
+
+| 工作流 | 输入与输出 |
+| --- | --- |
+| `txt2vid_hunyuan15` / `img2vid_hunyuan15` | 480p 文生 / 图生视频，默认 121 帧，24 fps |
+| `txt2vid_longcat` / `img2vid_longcat` | 文生 / 首帧图生视频，默认 832×480、93 帧、15 fps |
+| `extend_longcat` | 读取 Video 的内存帧或文件，用最后最多 17 帧续写，仅返回新增片段 |
+
+混元 1.5 使用 Diffusers 的 HunyuanVideo15Pipeline 和 HunyuanVideo15ImageToVideoPipeline。
+默认从 Hugging Face 加载 `hunyuanvideo-community/HunyuanVideo-1.5-Diffusers-480p_t2v` 和
+`hunyuanvideo-community/HunyuanVideo-1.5-Diffusers-480p_i2v`。可分别设置 `SSUI_HUNYUAN15_T2V`
+和 `SSUI_HUNYUAN15_I2V` 指向含 model_index.json 的完整 Diffusers 目录。CUDA 默认启用
+模型 CPU 卸载，需要 Accelerate。旧版混元节点和权重保持独立。
+
+LongCat 通过 ModelScope 加载 `meituan-longcat/LongCat-Video/dit` 下的权重，复用
+`Wan-AI/Wan2.1-T2V-1.3B` 的 UMT5、分词器和 VAE。根目录依次取
+`SSUI_WAN_MODEL_ROOT`、`SSUI_MODEL_DIR`、`models`。参考帧等比缩放后居中裁剪。
+总帧数和参考帧数均为 4n+1，至少留出 4 帧生成空间。默认用 17 帧续写时返回 76 帧，
+拼接前请确认原片也是 15 fps 且尺寸匹配。不会自动重采样或保留音轨。
+
+用 `yarn test_on video_generation_test` 检查节点行为。将 `SSUI_RUN_VIDEO_RUNTIME_TESTS`
+设为 `1` 可额外验证工作流准备、依赖导入及小型随机权重前向计算，无需下载预训练模型。
+
+### 真实权重短片测试
+
+测试使用同一段红色玩具车提示词、种子 42、25 帧、20 步，逐个运行。默认从模型仓库加载。
+本地已有完整 Diffusers 目录时设置 `SSUI_HUNYUAN15_T2V`。LongCat 可设置
+`SSUI_LONGCAT_DIT_DIR` 指向独立的 DiT 分片目录，包含全部
+`diffusion_pytorch_model*.safetensors`，请勿混放 FP32 和 BF16 两套分片。
+使用本地文件时仍需准备上述 Wan 共享组件。PowerShell 示例假定这些文件都已就绪。
+
+```powershell
+$env:SSUI_RUN_MODEL_TESTS = "1"
+$env:SSUI_MODEL_OUTPUT_DIR = "$PWD/output/video-real"
+$env:SSUI_HUNYUAN15_T2V = "$PWD/models/Hunyuan15-t2v"
+$env:SSUI_LONGCAT_DIT_DIR = "$PWD/models/meituan-longcat/LongCat-Video/dit-bf16"
+$env:HF_HUB_OFFLINE = "1"
+yarn test_on model.local_generation_test.LocalGenerationTest.test_hunyuan15
+yarn test_on model.local_generation_test.LocalGenerationTest.test_longcat
+```
+
+每次生成后重新解码 MP4，验证帧数、尺寸和像素变化。result.json 的耗时包括模型加载和推理，
+不含 MP4 编码。峰值为 PyTorch CUDA 分配量，未计入主机内存和 CUDA 驱动开销。
+`SSUI_VIDEO_TEST_FRAMES` 和 `SSUI_VIDEO_TEST_STEPS` 可覆盖测试帧数和步数。
