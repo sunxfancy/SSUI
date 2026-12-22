@@ -149,7 +149,9 @@ class FilmTest(TestCase):
                 self.assertEqual(params["mode"], "both")
                 self.assertEqual(settings["Generate Video"]["num_frames"], 9)
                 self.assertEqual(settings["Generate Video"]["seed"], 0)
-                self.assertEqual(Path(params["guide"]).parent, root/"assets")
+                # Windows TEMP may use an 8.3 alias while the workflow receives a resolved path.
+                expected = (root / "assets" / job.guidance.asset).resolve(strict=True)
+                self.assertEqual(Path(params["guide"]), expected)
                 job.snapshot["sequence"]["clips"][0]["end"] = 999
                 with self.assertRaises(ValueError):
                     parameters(job, root)
