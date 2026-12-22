@@ -1,0 +1,7 @@
+Film Studio adult mannequin v1
+Derived from NAVER Anny 0.6.2 (https://github.com/naver/anny).
+Anny, Copyright (C) 2025 NAVER Corporation, Apache License 2.0 (see LICENSE.txt).
+The default underlying MakeHuman assets adapted from MPFB2 are CC0 1.0.
+SSUI changes: sampled adult rest meshes and joint positions, converted axes,
+reduced influences to four, and quantized shapes. See tools/bake_anny.py.
+No SMPL, SMPL-X or optional non-commercial topology is included.

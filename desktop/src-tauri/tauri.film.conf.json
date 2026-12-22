@@ -1,0 +1,8 @@
+{
+  "productName": "SSUI Film QA",
+  "identifier": "com.ssui.film.qa",
+  "bundle": {
+    "publisher": "SSUI Film QA",
+    "targets": ["nsis"]
+  }
+}

@@ -5,6 +5,7 @@ from pathlib import Path
 import torch
 from diffsynth import ModelManager
 from diffsynth.models.wan_video_dit import WanModel
+from diffsynth.models.wan_video_vace import VaceWanModel
 from diffsynth.models.wan_video_text_encoder import WanTextEncoder
 from diffsynth.models.wan_video_vae import WanVideoVAE
 from diffsynth.models.utils import load_state_dict_from_safetensors
@@ -18,7 +19,8 @@ from ssui.controller import Random, Slider, Switch
 
 class Wan21T2V13BModel(Wan2T2VModel):
     @staticmethod
-    def load_local(model_dir: str = "", lora_path: str = "", lora_weight: float = 1.0):
+    def load_local(model_dir: str = "", lora_path: str = "", lora_weight: float = 1.0, controls=None):
+        vace = controls is not None and "vace_video" in controls
         validate_lora(lora_path, lora_weight)
         root = Path(model_dir or os.environ.get("SSUI_WAN21_MODEL_DIR", Path(os.environ.get("SSUI_MODEL_DIR", "models")) / "wan-mac"))
         entries = (
@@ -26,26 +28,38 @@ class Wan21T2V13BModel(Wan2T2VModel):
             ("models_t5_umt5-xxl-enc-bf16.pth", "wan_video_text_encoder", WanTextEncoder),
             ("Wan2.1_VAE.pth", "wan_video_vae", WanVideoVAE),
         )
+        def checkpoint(filename):
+            if vace and filename.endswith(".safetensors"):
+                return Path(os.environ["SSUI_WAN_VACE_DIR"]) / filename
+            return root / filename
         for filename, _, _ in entries:
-            if not (root / filename).is_file():
-                raise FileNotFoundError(f"Missing Wan checkpoint: {root / filename}. Run yarn test:wan:smoke --download-only first.")
+            if not checkpoint(filename).is_file():
+                raise FileNotFoundError(f"Missing Wan checkpoint: {checkpoint(filename)}")
         if not (root / "google/umt5-xxl/tokenizer_config.json").is_file():
             raise FileNotFoundError(f"Missing Wan tokenizer: {root / 'google/umt5-xxl'}")
         manager = ModelManager(device="cpu", torch_dtype=wan_runtime()["torch_dtype"])
         for filename, name, cls in entries:
-            path = str(root / filename)
+            path = str(checkpoint(filename))
+            names, classes = [name], [cls]
             if filename.endswith(".safetensors"):
                 weights = load_state_dict_from_safetensors(path, torch_dtype=manager.torch_dtype)
                 _, config = WanModel.state_dict_converter().from_civitai(weights)
+                if vace:
+                    if "vace_patch_embedding.weight" not in weights:
+                        raise ValueError("Wan VACE weights required")
+                    names.append("wan_video_vace")
+                    classes.append(VaceWanModel)
                 if config.get("dim") != 1536 or config.get("num_layers") != 30 or config.get("in_dim", 16) != 16:
                     raise ValueError("Expected Wan 2.1 T2V-1.3B checkpoint")
             else:
                 weights = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
-            manager.load_model_from_single_file(path, state_dict=weights, model_names=[name],
-                                                model_classes=[cls], model_resource="civitai")
+            manager.load_model_from_single_file(path, state_dict=weights, model_names=names,
+                                                model_classes=classes, model_resource="civitai")
             del weights
         apply_manager_lora(manager, lora_path, lora_weight)
-        return Wan21T2V13BModel(manager)
+        model = Wan21T2V13BModel(manager)
+        model.film_controls = controls or {}
+        return model
 
 
 @param("seed", Random(), default=42)

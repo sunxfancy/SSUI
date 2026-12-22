@@ -6,6 +6,7 @@ import ChangeLng from "../ChangeLng";
 
 export const Navbar = (props: {
     studio?: (training:boolean)=>void,
+    openFilm?: () => void,
     acquireModels?: () => void,
     navIndex: number,
     updateNavIndex: (index: number) => void,
@@ -42,6 +43,7 @@ export const Navbar = (props: {
                 <Button variant="minimal" icon="media" title="图像生成" aria-label="图像生成" onClick={()=>props.studio?.(false)} />
                 <Button variant="minimal" icon="learning" title="LoRA 训练中心" aria-label="LoRA 训练中心" onClick={()=>props.studio?.(true)} />
             </>}
+            {props.openFilm && <Button variant="minimal" icon="film" title="Film Studio" aria-label="Film Studio" onClick={props.openFilm} />}
             <ChangeLng />
 
             <div className={styles.settings} onClick={openSettings} key='settings'>
