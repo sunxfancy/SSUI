@@ -364,6 +364,8 @@ class WanVideoPipeline(BasePipeline):
         vace_video_mask=None,
         vace_reference_image=None,
         vace_scale=1.0,
+        vace_pose_video=None,
+        vace_pose_weight=0.5,
         denoising_strength=1.0,
         seed=None,
         rand_device="cpu",
@@ -442,6 +444,23 @@ class WanVideoPipeline(BasePipeline):
             height=height, width=width, num_frames=num_frames, seed=seed, rand_device=rand_device, **tiler_kwargs
         )
         
+        if vace_pose_video is not None:
+            if vace_video is None:
+                raise ValueError("Dual guidance requires aligned depth and pose frames")
+            _, pose_kwargs = self.prepare_vace_kwargs(
+                latents, vace_pose_video, height=height, width=width,
+                num_frames=num_frames, **tiler_kwargs)
+            pose_context = pose_kwargs["vace_context"]
+            if vace_reference_image is not None:
+                # Reuse the inactive reference and its zero mask. The noise prefix
+                # belongs to the shared denoising state and is added only once.
+                prefix = vace_kwargs["vace_context"][:, :, :1]
+                pose_context = torch.cat((prefix, pose_context), dim=2)
+            if pose_context.shape != vace_kwargs["vace_context"].shape:
+                raise ValueError("VACE control timelines differ")
+            vace_kwargs["pose_context"] = pose_context
+            vace_kwargs["pose_weight"] = vace_pose_weight
+
         # TeaCache
         tea_cache_posi = {"tea_cache": TeaCache(num_inference_steps, rel_l1_thresh=tea_cache_l1_thresh, model_id=tea_cache_model_id) if tea_cache_l1_thresh is not None else None}
         tea_cache_nega = {"tea_cache": TeaCache(num_inference_steps, rel_l1_thresh=tea_cache_l1_thresh, model_id=tea_cache_model_id) if tea_cache_l1_thresh is not None else None}
@@ -553,6 +572,8 @@ def model_fn_wan_video(
     reference_latents = None,
     vace_context = None,
     vace_scale = 1.0,
+    pose_context = None,
+    pose_weight = 0.5,
     tea_cache: TeaCache = None,
     use_unified_sequence_parallel: bool = False,
     motion_bucket_id: Optional[torch.Tensor] = None,
@@ -600,6 +621,10 @@ def model_fn_wan_video(
         
     if vace_context is not None:
         vace_hints = vace(x, vace_context, context, t_mod, freqs)
+        if pose_context is not None:
+            pose_hints = vace(x, pose_context, context, t_mod, freqs)
+            vace_hints = tuple(torch.lerp(depth, pose, pose_weight)
+                               for depth, pose in zip(vace_hints, pose_hints, strict=True))
     
     # blocks
     if use_unified_sequence_parallel:

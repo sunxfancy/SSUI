@@ -104,6 +104,8 @@ def create_app(
 
     # 对于静态数据的请求，使用文件资源管理器
     settings = config_service.get_settings()
+    from server.film import mount_film
+    mount_film(app)
     if settings.host_web_ui:
         web_ui_dir = settings.host_web_ui
 
