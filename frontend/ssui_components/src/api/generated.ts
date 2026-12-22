@@ -1195,6 +1195,24 @@ export interface components {
          * @description Executor-driven payload whose concrete shape is defined by a script.
          */
         DynamicResult: unknown;
+        /** Expert */
+        Expert: {
+            /**
+             * Lr
+             * @default 0.0001
+             */
+            lr: number;
+            /**
+             * Rank
+             * @default 4
+             */
+            rank: number;
+            /**
+             * Steps
+             * @default 100
+             */
+            steps: number;
+        };
         /** Generate */
         Generate: {
             /** Clientid */
@@ -1269,7 +1287,12 @@ export interface components {
              * @default SD1
              * @enum {string}
              */
-            family: "SD1" | "SDXL";
+            family: "SD1" | "SDXL" | "Wan21" | "Wan22_5B" | "Wan22_A14B";
+            /**
+             * Frames
+             * @default 17
+             */
+            frames: number;
             /** Guides */
             guides?: components["schemas"]["Guide"][];
             /**
@@ -1277,6 +1300,7 @@ export interface components {
              * @default 512
              */
             height: number;
+            high?: components["schemas"]["Expert"];
             /** Images */
             images?: components["schemas"]["Sample"][];
             /**
@@ -1286,6 +1310,12 @@ export interface components {
             interval: number;
             /** Loras */
             loras?: components["schemas"]["Adapter"][];
+            low?: components["schemas"]["Expert"];
+            /**
+             * Low Base
+             * @default
+             */
+            low_base: string;
             /**
              * Lr
              * @default 0.0001
@@ -1339,6 +1369,12 @@ export interface components {
              */
             steps: number;
             /**
+             * Task
+             * @default t2v
+             * @enum {string}
+             */
+            task: "t2v" | "i2v";
+            /**
              * Trigger
              * @default
              */
@@ -1390,6 +1426,11 @@ export interface components {
             caption: string;
             /** Image */
             image: string;
+            /**
+             * Start Frame
+             * @default 0
+             */
+            start_frame: number;
         };
         /** ScanModelsRequest */
         ScanModelsRequest: {

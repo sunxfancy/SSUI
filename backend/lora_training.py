@@ -22,7 +22,7 @@ def dataset(directory, trigger):
     return rows
 
 
-def train_layers(net, loss, *, steps, rank, lr, seed, progress=None, checkpoint=None, generator=None):
+def train_layers(net, loss, *, steps, rank, lr, seed, progress=None, checkpoint=None, generator=None, wan=False):
     if steps < 1 or rank < 1 or not 0 < lr <= 1:
         raise ValueError("Invalid LoRA training settings")
     rng = torch.Generator().manual_seed(seed)
@@ -34,15 +34,21 @@ def train_layers(net, loss, *, steps, rank, lr, seed, progress=None, checkpoint=
                 stack.callback(param.requires_grad_, True)
                 param.requires_grad_(False)
         for name, layer in net.named_modules():
-            if not name.endswith(("attn2.to_k", "attn2.to_v", "attn2.to_q", "attn2.to_out.0")):
+            targets = ("self_attn.q", "self_attn.v", "cross_attn.q", "cross_attn.v") if wan else (
+                "attn2.to_k", "attn2.to_v", "attn2.to_q", "attn2.to_out.0")
+            if not name.endswith(targets):
                 continue
             device = layer.weight.device
             down = torch.nn.Parameter(torch.randn(rank, layer.in_features, generator=rng).to(device)
                                       / math.sqrt(layer.in_features))
             up = torch.nn.Parameter(torch.zeros(layer.out_features, rank, device=device))
-            key = "lora_unet_" + name.replace(".", "_")
-            adapters[key + ".lora_down.weight"] = down
-            adapters[key + ".lora_up.weight"] = up
+            if wan:
+                adapters[name + ".lora_A.weight"] = down
+                adapters[name + ".lora_B.weight"] = up
+            else:
+                key = "lora_unet_" + name.replace(".", "_")
+                adapters[key + ".lora_down.weight"] = down
+                adapters[key + ".lora_up.weight"] = up
 
             def add_delta(module, args, out, a=down, b=up):
                 x = args[0].float()

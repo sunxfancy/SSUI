@@ -42,31 +42,45 @@ def run(folder):
         from ssui_image.Training import Training, TrainLora
         import torch
         from safetensors.torch import save_file
-        module = importlib.import_module("ssui_image." + job.family)
+        dual = job.family == "Wan22_A14B"
+        wan = job.family.startswith("Wan")
+        if wan:
+            for package in extensions.glob("*/ssui_video"):
+                add_extension_path(package.parent)
+            from backend.wan_training import train_video, fingerprint_video
+        else:
+            module = importlib.import_module("ssui_image." + job.family)
 
         def node(name):
             return getattr(module, job.family + name)
 
         cfg = SSUIConfig()
         cfg.set_prepared(False)
-        model = node("Model").load(job.base, lora_path=[a.path for a in job.loras],
+        model = None if wan else node("Model").load(job.base, lora_path=[a.path for a in job.loras],
                                    lora_weight=[a.weight for a in job.loras])
         if job.mode == "train":
             from backend.training_checkpoint import Checkpoint
             # Compare content, not paths. A moved dataset can resume unchanged.
             identity = job.model_dump(include={"family", "seed", "lr", "resolution", "rank", "trigger", "loras"})
+            if dual:
+                from backend.wan_dual import SequentialCheckpoint as Checkpoint, train_pair
+                from ssui_video._runtime import wan_runtime
+                identity = job.model_dump(include={"family", "task", "high", "low", "frames", "seed", "resolution", "trigger"})
             with Path(job.base).open("rb") as base:
                 fingerprint = hashlib.file_digest(base, "sha256")
             fingerprint.update(json.dumps(identity, sort_keys=True).encode())
-            data = work / "images"
-            data.mkdir()
-            for i, item in enumerate(job.images):
-                decode_image(item.image).save(data / f"{i}.png")
-                fingerprint.update(hashlib.sha256((data / f"{i}.png").read_bytes()).digest())
-                fingerprint.update(hashlib.sha256(item.caption.encode()).digest())
-                (data / f"{i}.txt").write_text(item.caption, encoding="utf8")
-            opts = Training.load(str(data), job.name, job.trigger, job.steps, job.rank,
-                                 job.resolution, job.lr, job.seed)
+            if wan:
+                fingerprint_video(job, fingerprint)
+            else:
+                data = work / "images"
+                data.mkdir()
+                for i, item in enumerate(job.images):
+                    decode_image(item.image).save(data / f"{i}.png")
+                    fingerprint.update(hashlib.sha256((data / f"{i}.png").read_bytes()).digest())
+                    fingerprint.update(hashlib.sha256(item.caption.encode()).digest())
+                    (data / f"{i}.txt").write_text(item.caption, encoding="utf8")
+                opts = Training.load(str(data), job.name, job.trigger, job.steps, job.rank,
+                                     job.resolution, job.lr, job.seed)
             source = None
             if job.resume:
                 source = folder.parent / job.resume.job / f"{job.resume.step}.resume.safetensors"
@@ -89,12 +103,19 @@ def run(folder):
                         return
                     if not (folder / f"{step}.resume.safetensors").exists():
                         checkpoint.save()
+                    if dual:
+                        state["resumeSteps"].append(step)
+                        return
                     dest = folder / f"{job.name}-{step}.safetensors"
                     save_file({k: v.detach().cpu() for k, v in params.items()}, str(dest),
                               metadata={"modelspec.trigger_phrase": job.trigger, "ss_steps": str(step)})
                     state["checkpoints"].append(str(dest))
                     state["resumeSteps"].append(step)
 
+                if dual:
+                    state["expert"] = "high" if step <= job.high.steps else "low"
+                    if step == job.high.steps:
+                        publish()
                 if step == job.pause_at and step < job.steps:
                     (folder / "pause").touch()
                 if (job.interval and step % job.interval == 0 or (folder / "pause").exists()
@@ -119,6 +140,14 @@ def run(folder):
                 if (folder / "cancel").exists():
                     raise InterruptedError()
 
+            if wan:
+                output = folder.parents[1] / "lora" / (job.name + ".safetensors")
+                if dual:
+                    train_pair(job, output, folder / "result.png", progress, checkpoint, wan_runtime())
+                else:
+                    train_video(job, output, folder / "result.png", progress, checkpoint)
+                update("done", path=str(output))
+                return
             image = TrainLora(cfg, model, opts, progress, checkpoint)._image
             state["path"] = str(folder.parents[1] / "lora" / (job.name + ".safetensors"))
         else:

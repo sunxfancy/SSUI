@@ -4,6 +4,30 @@ import { FormGroup, InputGroup } from '@blueprintjs/core';
 import { IComponent } from '../IComponent';
 import { registerComponent, ComponentRegister } from '../ComponentsManager';
 
+function PairPicker({ task, select }: { task: string; select: (path: string) => void }) {
+    const [models, setModels] = React.useState<{name: string; path: string}[]>([]);
+    const [error, setError] = React.useState(false);
+    const [revision, refresh] = React.useReducer((n: number) => n + 1, 0);
+    React.useEffect(() => {
+        const controller = new AbortController();
+        fetch('/api/available_models', {signal: controller.signal})
+            .then(r => r.json())
+            .then(rows => {
+                setModels(rows.filter((m: {base_model: string}) => m.base_model === 'Wan2.2-A14B-' + task));
+                setError(false);
+            })
+            .catch(() => { if (!controller.signal.aborted) setError(true); });
+        return () => controller.abort();
+    }, [task, revision]);
+    return <FormGroup label="双专家模型库">
+        <select aria-label="双专家模型库" value="" onChange={e => select(e.target.value)}>
+            <option disabled value="">{error ? '读取失败' : models.length ? '同时挂载高低噪声专家' : '暂无匹配模型'}</option>
+            {models.map(m => <option key={m.path} value={m.path}>{m.name}</option>)}
+        </select>
+        <button type="button" onClick={refresh}>刷新</button>
+    </FormGroup>;
+}
+
 type Field = { key: string; label: string; optional?: boolean };
 const folder: Field = { key: 'model_path', label: 'Model folder' };
 const specs: { name: string; type: string; fields: Field[]; lora?: boolean; dual?: boolean; method?: string }[] = [
@@ -52,6 +76,10 @@ specs.forEach(spec => {
                     value={this.state.values[field.key] || ''}
                     onChange={event => this.setState({ values: { ...this.state.values, [field.key]: event.target.value } })} />
             </FormGroup>)}
+                {spec.dual && <PairPicker task={spec.name.includes('I2V') ? 'i2v' : 't2v'}
+                    select={path => this.setState({loraPath: path, lowPath: path, disabled: false,
+                        lowStack: {...this.state.lowStack, disabled: false}, loraWeight: 1, lowWeight: 1})} />}
+                {spec.dual && <small>双专家 LoRA 只选一次即可同时加载。要分别调权，请在两栏选择同一文件。</small>}
                 {spec.lora && <LoraFields extras={this.state.extras} disabled={this.state.disabled} onStack={stack => this.setState(stack)}
                     path={this.state.loraPath} weight={this.state.loraWeight}
                     label={spec.dual ? '高噪声 LoRA' : 'LoRA'}
