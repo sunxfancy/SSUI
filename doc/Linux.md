@@ -38,7 +38,7 @@ SSUI_SKIP_NATIVE_CUDA=1 yarn install-requirements
 升级工具链在新目录完成编译和 GPU 前向/反向检查后才原子切换；失败不会撤销已有可用运行环境。
 
 模型权重不包含在安装包里，仍需按模型许可单独准备。TRELLIS 的本地 DINOv2 源码/权重入口和
-各模型实测命令见 [ModelValidation.md](ModelValidation.md)。MDM 额外资产见 [Motion README](../extensions/Motion/README.md)。
+各模型实测命令见 [ModelValidation.md](ModelValidation.md)。MDM 额外资产见 [MDM 指南](../extensions/Motion/MDM.md)。
 
 ## Linux 桌面包
 

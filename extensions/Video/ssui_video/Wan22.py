@@ -1,4 +1,4 @@
-from backend.lora import validate_lora, apply_dit_lora
+from backend.lora import validate_lora, apply_dit_lora, apply_wan_pair
 from ssui.model_memory import ModelMemoryOptions, run_pipeline
 from ._runtime import wan_runtime
 import os
@@ -153,8 +153,8 @@ class Wan22T2VA14BModel:
                 local_model_path=LOCAL_MODEL_PATH,
             ),
         )
-        apply_dit_lora(pipe.dit, high_noise_lora_path, high_noise_lora_weight)
-        apply_dit_lora(pipe.dit2, low_noise_lora_path, low_noise_lora_weight)
+        apply_wan_pair(pipe.dit, pipe.dit2, high_noise_lora_path, high_noise_lora_weight,
+                       low_noise_lora_path, low_noise_lora_weight, "t2v")
         if quantization == "int8":
             for name, component in pipe.named_children():
                 if name in ("dit", "dit2", "text_encoder", "image_encoder"):
@@ -228,8 +228,8 @@ class Wan22I2VA14BModel:
                 local_model_path=LOCAL_MODEL_PATH,
             ),
         )
-        apply_dit_lora(pipe.dit, high_noise_lora_path, high_noise_lora_weight)
-        apply_dit_lora(pipe.dit2, low_noise_lora_path, low_noise_lora_weight)
+        apply_wan_pair(pipe.dit, pipe.dit2, high_noise_lora_path, high_noise_lora_weight,
+                       low_noise_lora_path, low_noise_lora_weight, "i2v")
         if quantization == "int8":
             for name, component in pipe.named_children():
                 if name in ("dit", "dit2", "text_encoder", "image_encoder"):

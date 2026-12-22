@@ -79,11 +79,44 @@ def apply_dit_lora(module, path="", weight=1.0):
         loader.load(module, state, alpha=scale)
 
 
-def _prepare_dit(module, path, weight):
+def apply_wan_pair(high, low, high_path, high_weight, low_path, low_weight, task):
+    """Route a paired file once, preserving independent legacy stacks and scales."""
+    from safetensors import safe_open
+    stacks = [checkpoints(high_path, high_weight), checkpoints(low_path, low_weight)]
+    prepared = []
+    seen = set()
+    for side, stack in enumerate(stacks):
+        for path, scale in stack:
+            pair = None
+            if path.lower().endswith(".safetensors"):
+                with safe_open(path, framework="pt", device="cpu") as f:
+                    pair = (f.metadata() or {}).get("ssui_pair")
+            if not pair:
+                target = (high, low)[side]
+                prepared.append((target, _prepare_dit(target, path, scale)))
+                continue
+            if pair != f"wan22.{task}.v1":
+                raise ValueError("Wan LoRA task mismatch")
+            key = Path(path).resolve()
+            if key in seen:
+                continue
+            seen.add(key)
+            for idx, (target, prefix) in enumerate(((high, "high."), (low, "low."))):
+                if not stacks[idx] and (high_weight, low_weight)[idx] == 0:
+                    continue
+                factor = next((w for p, w in stacks[idx] if Path(p).resolve() == key), scale)
+                prepared.append((target, _prepare_dit(target, path, factor, prefix)))
+    for target, (loader, state, scale) in prepared:
+        loader.load(target, state, alpha=scale)
+
+
+def _prepare_dit(module, path, weight, prefix=""):
     import torch
     from diffsynth.models.utils import load_state_dict
     from diffsynth.lora import GeneralLoRALoader
     state = load_state_dict(path)
+    if prefix:
+        state = {k[len(prefix):]: v for k, v in state.items() if k.startswith(prefix)}
     # Layer-by-layer FP32 arithmetic also handles FP8 storage on CPU. The loader
     # copies each result into the original parameter dtype before offload wraps it.
     loader = GeneralLoRALoader(device="cpu", torch_dtype=torch.float32)

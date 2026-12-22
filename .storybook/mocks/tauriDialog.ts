@@ -5,6 +5,6 @@ export async function open(options?: { directory?: boolean; multiple?: boolean }
   return null;
 }
 
-export async function save(_options?: { defaultPath?: string }): Promise<string | null> {
-  return null;
+export async function save(options?: { defaultPath?: string }): Promise<string | null> {
+  return options?.defaultPath ? '/mock/' + options.defaultPath : null;
 }

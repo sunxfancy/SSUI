@@ -52,6 +52,7 @@ class Checkpoint:
         tensors = {"generator": self.generator.get_state(), "cpu_rng": torch.get_rng_state()}
         if next(iter(self.params.values())).is_cuda:
             tensors["device_rng"] = torch.cuda.get_rng_state()
+        tensors.update(getattr(self, "extra", {}))
         for name, param in self.params.items():
             tensors[name] = param.detach().cpu()
             for key in ("exp_avg", "exp_avg_sq"):

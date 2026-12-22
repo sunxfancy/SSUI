@@ -250,7 +250,7 @@ class ModelCache:
         return cache_entry
 
     @synchronized
-    def lock(self, cache_entry: CacheRecord, working_mem_bytes: Optional[int]) -> None:
+    def lock(self, cache_entry: CacheRecord, working_mem_bytes: Optional[int], *, host_only: bool = False) -> None:
         """Lock a model for use and move it into VRAM."""
         if cache_entry.key not in self._cached_models:
             # self._logger.info(
@@ -261,6 +261,8 @@ class ModelCache:
             # )
             pass
         # cache_entry = self._cached_models[key]
+        if cache_entry.streaming or (host_only and cache_entry.is_locked):
+            raise RuntimeError("Layer streaming requires exclusive access to the model")
         cache_entry.lock()
 
         # self._logger.debug(
@@ -269,9 +271,14 @@ class ModelCache:
 
         if self._execution_device.type == "cpu":
             # Models don't need to be loaded into VRAM if we're running on CPU.
+            cache_entry.streaming = host_only
             return
 
         try:
+            if host_only:
+                self._move_model_to_ram(cache_entry, cache_entry.cached_model.cur_vram_bytes())
+                cache_entry.streaming = True
+                return
             self._load_locked_model(cache_entry, working_mem_bytes)
             # self._logger.debug(
             #     f"Finished locking model {cache_entry.key} (Type: {cache_entry.cached_model.model.__class__.__name__})"
@@ -301,6 +308,7 @@ class ModelCache:
             pass
         # cache_entry = self._cached_models[key]
         cache_entry.unlock()
+        cache_entry.streaming = False
         if self._offload_on_unlock and not cache_entry.is_locked:
             self._move_model_to_ram(cache_entry, cache_entry.cached_model.cur_vram_bytes())
         # self._logger.debug(

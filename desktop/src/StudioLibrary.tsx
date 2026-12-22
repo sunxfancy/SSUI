@@ -64,7 +64,7 @@ export function Library({
   useEffect(load, []);
   const matches = models.filter(
     (m) =>
-      (!training || kind(m) === 'base') &&
+      (!training || kind(m) === 'base' || (family === 'Wan22_A14B' && m.base_model?.startsWith('Wan2.2-A14B-'))) &&
       (filter === '全部' ||
         filter === kind(m) ||
         (filter === '收藏' && favorites.includes(m.path)) ||
@@ -109,7 +109,9 @@ export function Library({
               >
                 {active ? '★' : '☆'}
               </button>
-              <button
+              {m.base_model?.startsWith('Wan2.2-A14B-') ? (
+                <button onClick={() => navigator.clipboard.writeText(m.path)}>双专家 · 复制路径</button>
+              ) : <button
                 disabled={mismatch}
                 onClick={() => {
                   choose(kind(m), m.path);
@@ -119,7 +121,7 @@ export function Library({
                 }}
               >
                 {mismatch ? '架构不符' : '使用'}
-              </button>
+              </button>}
               {m.triggers?.map((t) => (
                 <button key={t} onClick={() => word(t)}>
                   + {t}

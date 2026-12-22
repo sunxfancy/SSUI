@@ -128,20 +128,28 @@ def load_model_from_path(
     )
 
 
+def low_memory_mps(device):
+    if device.type != "mps":
+        return False
+    import psutil
+    return psutil.virtual_memory().total <= 16 * 1024**3
+
+
 class ModelLoaderService:
     def __init__(self, *, quantization: str = "none", cpu_offload: bool = False):
         options = ModelMemoryOptions(quantization, cpu_offload)
         self._app_config = ModelLoaderConfig()
+        device = TorchDevice.choose_torch_device()
         self._ram_cache = ModelCache(
             execution_device_working_mem_gb=3,
             enable_partial_loading=True,
             keep_ram_copy_of_weights=True,
             max_ram_cache_size_gb=None,
             max_vram_cache_size_gb=None,
-            execution_device=TorchDevice.choose_torch_device(),
+            execution_device=device,
             logger=None,
             model_transform=options.quantize,
-            offload_on_unlock=options.cpu_offload,
+            offload_on_unlock=options.cpu_offload or low_memory_mps(device),
         )
 
     def load_model(

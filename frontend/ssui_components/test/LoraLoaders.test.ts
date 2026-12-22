@@ -30,6 +30,7 @@ describe('LoRA model panels', () => {
             lowPath: 'low.safetensors', lowWeight: 0.7 };
         expect(panel.onExecute().params).toEqual({ high_noise_lora_path: 'high.safetensors',
             high_noise_lora_weight: 0.3, low_noise_lora_path: 'low.safetensors', low_noise_lora_weight: 0.7 });
+        expect(renderToStaticMarkup(panel.render())).toContain('双专家模型库');
         expect(renderToStaticMarkup(panel.render())).toContain('高噪声 LoRA');
         expect(renderToStaticMarkup(panel.render())).toContain('低噪声 LoRA');
     });

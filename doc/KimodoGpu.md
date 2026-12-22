@@ -40,7 +40,7 @@ Llama 3 license. Default model downloads still follow Kimodo's normal sources.
 
 ## Reproduction
 
-Install using the command in [Motion README](../extensions/Motion/Readme.md), then
+Install using the command in [Motion README](../extensions/Motion/README.md), then
 start SSUI server and executor in separate shells with these variables:
 
 ```powershell

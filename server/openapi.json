@@ -491,6 +491,33 @@
         "description": "Executor-driven payload whose concrete shape is defined by a script.",
         "title": "DynamicResult"
       },
+      "Expert": {
+        "properties": {
+          "lr": {
+            "default": 0.0001,
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.1,
+            "title": "Lr",
+            "type": "number"
+          },
+          "rank": {
+            "default": 4,
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Rank",
+            "type": "integer"
+          },
+          "steps": {
+            "default": 100,
+            "maximum": 99999.0,
+            "minimum": 1.0,
+            "title": "Steps",
+            "type": "integer"
+          }
+        },
+        "title": "Expert",
+        "type": "object"
+      },
       "Generate": {
         "additionalProperties": false,
         "properties": {
@@ -629,10 +656,20 @@
             "default": "SD1",
             "enum": [
               "SD1",
-              "SDXL"
+              "SDXL",
+              "Wan21",
+              "Wan22_5B",
+              "Wan22_A14B"
             ],
             "title": "Family",
             "type": "string"
+          },
+          "frames": {
+            "default": 17,
+            "maximum": 81.0,
+            "minimum": 5.0,
+            "title": "Frames",
+            "type": "integer"
           },
           "guides": {
             "items": {
@@ -649,6 +686,9 @@
             "multipleOf": 64.0,
             "title": "Height",
             "type": "integer"
+          },
+          "high": {
+            "$ref": "#/components/schemas/Expert"
           },
           "images": {
             "items": {
@@ -670,6 +710,14 @@
             "maxItems": 16,
             "title": "Loras",
             "type": "array"
+          },
+          "low": {
+            "$ref": "#/components/schemas/Expert"
+          },
+          "low_base": {
+            "default": "",
+            "title": "Low Base",
+            "type": "string"
           },
           "lr": {
             "default": 0.0001,
@@ -748,6 +796,15 @@
             "minimum": 1.0,
             "title": "Steps",
             "type": "integer"
+          },
+          "task": {
+            "default": "t2v",
+            "enum": [
+              "t2v",
+              "i2v"
+            ],
+            "title": "Task",
+            "type": "string"
           },
           "trigger": {
             "default": "",
@@ -869,6 +926,13 @@
           "image": {
             "title": "Image",
             "type": "string"
+          },
+          "start_frame": {
+            "default": 0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Start Frame",
+            "type": "integer"
           }
         },
         "required": [
