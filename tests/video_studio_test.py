@@ -63,7 +63,7 @@ class VideoStudioTests(unittest.TestCase):
             requested.append(offset)
             return Response()
 
-        with patch.object(vm.downloads, "request", request):
+        with patch("server.preset_download.request", request):
             item = self.action("download")
         self.assertEqual(requested, [4])
         self.assertEqual(item["files"][0]["status"], "verified")
@@ -81,7 +81,7 @@ class VideoStudioTests(unittest.TestCase):
             resume.wait(timeout=5)
             check()
 
-        with patch.object(vm.downloads, "transfer", transfer):
+        with patch("server.preset_download.transfer", transfer):
             path = self.url + "/models/wan21/"
             self.client.post(path+"download")
             self.assertTrue(started.wait(2))

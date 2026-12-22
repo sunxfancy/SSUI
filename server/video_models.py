@@ -8,7 +8,6 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from server import preset_download as downloads
 from server.studio import desktop_only
 from server.video_files import FILES
 
@@ -120,6 +119,8 @@ def _run(key, task, verify, source):
             raise InterruptedError()
 
     try:
+        from server import preset_download as downloads
+
         for i, (path, entry) in enumerate(plan(key)):
             check()
             size = entry[3]
