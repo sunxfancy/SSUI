@@ -77,7 +77,7 @@ from diffusers.models.autoencoders.autoencoder_tiny import AutoencoderTiny
 from diffusers.image_processor import VaeImageProcessor
 
 from .conditioning import _load_text_conditioning, get_conditioning_data
-from .model import ControlLoRAModel, FluxModel, LoRAModel, UNetModel, VAEModel
+from .model import low_memory_mps, ControlLoRAModel, FluxModel, LoRAModel, UNetModel, VAEModel
 from backend.flux.sampling_utils import (
     clip_timestep_schedule_fractional,
     generate_img_ids,
@@ -556,8 +556,10 @@ def denoise_image(
 
         ext_manager.run_callback(ExtensionCallbackType.SETUP, denoise_ctx)
 
+        # Leave patched LoRA weights on the regular cache path.
+        stream = low_memory_mps(device) and unet.config.base == BaseModelType.StableDiffusionXL and not model.loras
         with (
-            unet.model_on_device() as (cached_weights, unet),
+            (unet.stream_on_mps() if stream else unet.model_on_device()) as (cached_weights, unet),
             ModelPatcher.patch_unet_attention_processor(
                 unet, denoise_ctx.inputs.attention_processor_cls
             ),
@@ -583,10 +585,11 @@ def denoise_image(
 def decode_latents(model: VAEModel, result_latents: Latents) -> PIL.Image.Image | None:
     vae = model.vae
     assert isinstance(vae.model, (AutoencoderKL, AutoencoderTiny))
-    with (vae.model_on_device() as (_, vae),):
-        result_latents = result_latents.tensor.to(
-            device=TorchDevice.choose_torch_device()
-        )
+    device = TorchDevice.choose_torch_device()
+    tiled = (low_memory_mps(device) and isinstance(vae.model, AutoencoderKL)
+             and max(result_latents.tensor.shape[-2:]) > 64)
+    with (vae.model_on_host() if tiled else vae.model_on_device()) as (_, vae):
+        result_latents = result_latents.tensor.to("cpu" if tiled else device)
         # 用 fp32 解码：SDXL VAE 在 fp16 下会溢出成 NaN（黑图），fp32 更稳
         vae.to(dtype=torch.float32)
         result_latents = result_latents.float()
@@ -596,7 +599,18 @@ def decode_latents(model: VAEModel, result_latents: Latents) -> PIL.Image.Image 
         with torch.inference_mode():
             # copied from diffusers pipeline
             result_latents = result_latents / vae.config.scaling_factor
-            image = vae.decode(result_latents, return_dict=False)[0]
+            if tiled:
+                # SDXL's native tile may cover the entire 1024px image. Limit
+                # FP32 decoder activations to overlapping 32x32 latent tiles.
+                sizes = vae.tile_latent_min_size, vae.tile_sample_min_size
+                scale = 2 ** (len(vae.config.block_out_channels) - 1)
+                try:
+                    vae.tile_latent_min_size, vae.tile_sample_min_size = 32, 32 * scale
+                    image = vae.tiled_decode(result_latents, return_dict=False)[0]
+                finally:
+                    vae.tile_latent_min_size, vae.tile_sample_min_size = sizes
+            else:
+                image = vae.decode(result_latents, return_dict=False)[0]
             image = (image / 2 + 0.5).clamp(0, 1)  # denormalize
             # we always cast to float32 as this does not cause significant overhead and is compatible with bfloat16
             np_image = image.cpu().permute(0, 2, 3, 1).float().numpy()

@@ -34,21 +34,30 @@ def text_stage(args):
     from diffsynth.prompters.wan_prompter import WanPrompter
     # File-backed CPU tensors can be reclaimed by macOS; never allocate a second
     # full UMT5 copy. Only one transformer block is transferred to MPS at a time.
-    weights = torch.load(args.model_dir / 'models_t5_umt5-xxl-enc-bf16.pth',
-                         map_location='cpu', weights_only=True, mmap=True)
+    def mapped_weights():
+        return torch.load(args.model_dir / 'models_t5_umt5-xxl-enc-bf16.pth',
+                          map_location='cpu', weights_only=True, mmap=True)
     with init_weights_on_device():
         model = WanTextEncoder()
-    model.load_state_dict(weights, assign=True)
-    del weights
+    model.load_state_dict(mapped_weights(), assign=True)
     model.eval().requires_grad_(False)
     prompter = WanPrompter(str(args.model_dir / 'google/umt5-xxl'))
     ids, mask = prompter.tokenizer([args.prompt, args.negative], return_mask=True, add_special_tokens=True)
     with torch.inference_mode():
-        model.token_embedding.to(args.device, dtype=torch.bfloat16)
-        x = model.token_embedding(ids.to(args.device))
+        if args.device == 'mps':
+            # Gather only the prompt rows from the mmap instead of copying
+            # the entire multilingual vocabulary into unified GPU memory.
+            x = model.token_embedding(ids.cpu()).to('mps', dtype=torch.bfloat16)
+        else:
+            model.token_embedding.to(args.device, dtype=torch.bfloat16)
+            x = model.token_embedding(ids.to(args.device))
         model.token_embedding.to('meta')
         mask = mask.to(args.device)
         for index, block in enumerate(model.blocks):
+            # PyTorch shares one mapping across the whole checkpoint. Rebind
+            # periodically so untouched later layers cannot pin earlier pages.
+            if args.device == 'mps' and index and index % 4 == 0:
+                model.load_state_dict(mapped_weights(), assign=True)
             block.to(args.device, dtype=torch.bfloat16)
             x = block(x, mask, pos_bias=None)
             finite(x, f'UMT5 block {index}')
@@ -70,8 +79,21 @@ def denoise_stage(args):
     from diffsynth.models.wan_video_dit import WanModel
     from diffsynth.pipelines.wan_video import model_fn_wan_video
     from diffsynth.schedulers.flow_match import FlowMatchScheduler
-    # Convert individual mmap-backed tensors before allocating GPU weights.
-    weights = load_state_dict_from_safetensors(str(args.model_dir / 'diffusion_pytorch_model.safetensors'), torch_dtype=torch.bfloat16)
+    checkpoint = str(args.model_dir / 'diffusion_pytorch_model.safetensors')
+    if args.device == 'mps':
+        from safetensors import safe_open
+        # Close each batch's file mapping before faulting in the next group.
+        # Holding the entire FP32 mapping alongside BF16 weights peaks near 8 GiB.
+        with safe_open(checkpoint, framework='pt') as source:
+            keys = source.keys()
+        weights = {}
+        for start in range(0, len(keys), 8):
+            with safe_open(checkpoint, framework='pt') as source:
+                for key in keys[start:start + 8]:
+                    weights[key] = source.get_tensor(key).bfloat16().to('mps')
+            torch.mps.synchronize()
+    else:
+        weights = load_state_dict_from_safetensors(checkpoint, torch_dtype=torch.bfloat16)
     weights, config = WanModel.state_dict_converter().from_civitai(weights)
     if config.get('dim') != 1536 or config.get('num_layers') != 30:
         raise RuntimeError('Expected official Wan 2.1 T2V 1.3B checkpoint')
@@ -140,7 +162,10 @@ def decode_stage(args):
     model.eval().requires_grad_(False).to(args.device, dtype=torch.float32)
     latent = torch.load(args.output / 'latents.pt', weights_only=True, map_location='cpu').float()
     with torch.inference_mode():
-        video = model.decode(latent, device=args.device, tiled=False)[0]
+        # Overlap the spatial tiles while keeping the full temporal context.
+        tiled = args.device in ('mps', 'cpu') and max(latent.shape[-2:]) > 32
+        video = model.decode(latent, device=args.device, tiled=tiled,
+                             tile_size=(20, 20), tile_stride=(14, 14))[0]
         finite(video, 'VAE output')
         arrays = ((video.float().permute(1, 2, 3, 0) + 1) * 127.5).clamp(0, 255).byte().cpu().numpy()
     save_video(args, arrays)
@@ -190,6 +215,10 @@ def main():
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=True)
     if args.stage:
+        # High-resolution FP32 VAE activations can exceed the Metal budget
+        # even after denoising succeeds. Keep the transformer on MPS.
+        if args.stage == 'decode' and args.device == 'mps' and args.size > 256:
+            args.device = 'cpu'
         import psutil
         import torch
         from ssui_video._runtime import configure_wan_blas

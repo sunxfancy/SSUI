@@ -14,13 +14,11 @@
 import logging
 import random
 
-import pyarrow.parquet as pq
 from io import BytesIO
 import torch
 import torchaudio
 from torch.nn.utils.rnn import pad_sequence
 import torch.nn.functional as F
-import pyworld as pw
 
 
 AUDIO_FORMAT_SETS = {'flac', 'mp3', 'm4a', 'ogg', 'opus', 'wav', 'wma'}
@@ -36,6 +34,8 @@ def parquet_opener(data, mode='train', tts_data={}):
         Returns:
             Iterable[{src, stream}]
     """
+    import pyarrow.parquet as pq
+
     for sample in data:
         assert 'src' in sample
         url = sample['src']
@@ -194,6 +194,8 @@ def compute_f0(data, sample_rate, hop_size, mode='train'):
         Returns:
             Iterable[{key, feat, label}]
     """
+    import pyworld as pw
+
     frame_period = hop_size * 1000 / sample_rate
     for sample in data:
         assert 'sample_rate' in sample
