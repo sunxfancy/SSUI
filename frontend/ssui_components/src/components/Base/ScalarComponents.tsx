@@ -9,6 +9,9 @@ type Scalar = string | number | boolean | null;
 class StringEditor extends IComponent<{}, { value: string }> {
     protected persistedFields: ('value')[] = ['value'];
     state = { value: '' };
+    override onUpdate(value: unknown) {
+        if (typeof value === 'string') this.setState({ value });
+    }
     override onExecute() { return this.state.value; }
     override render() {
         return <InputGroup fill value={this.state.value} placeholder="输入文本" onChange={event => this.setState({ value: event.target.value })} />;
@@ -18,6 +21,9 @@ class StringEditor extends IComponent<{}, { value: string }> {
 class NumberEditor extends IComponent<{ integer?: boolean }, { value: number }> {
     protected persistedFields: ('value')[] = ['value'];
     state = { value: 0 };
+    override onUpdate(value: unknown) {
+        if (typeof value === 'number' && Number.isFinite(value)) this.setState({ value });
+    }
     override onExecute() { return this.props.integer ? Math.trunc(this.state.value) : this.state.value; }
     override render() {
         return <NumericInput fill value={this.state.value} minorStepSize={this.props.integer ? null : 0.1}
@@ -36,6 +42,9 @@ class IntegerEditor extends NumberEditor {
 class BooleanEditor extends IComponent<{}, { value: boolean }> {
     protected persistedFields: ('value')[] = ['value'];
     state = { value: false };
+    override onUpdate(value: unknown) {
+        if (typeof value === 'boolean') this.setState({ value });
+    }
     override onExecute() { return this.state.value; }
     override render() {
         return <Checkbox checked={this.state.value} label={this.state.value ? '已启用' : '未启用'}
@@ -58,6 +67,9 @@ class ScalarPreview extends IComponent<{}, { value: Scalar }> {
 class JsonEditor extends IComponent<{ type: string }, { value: string; error?: string }> {
     protected persistedFields: ('value')[] = ['value'];
     state = { value: '', error: undefined as string | undefined };
+    override onUpdate(value: unknown) {
+        this.setState({ value: JSON.stringify(value) ?? '', error: undefined });
+    }
     override onExecute() {
         if (!this.state.value.trim()) return null;
         try {

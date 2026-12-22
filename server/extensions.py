@@ -1,32 +1,20 @@
+import importlib.util
+import logging
 import os
 import re
 import sys
 from types import ModuleType
-import yaml
-from fastapi import FastAPI
+from typing import Optional
+
+from fastapi import APIRouter, FastAPI
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
-from typing import Dict, Optional
-from .opener_service import FileOpenerManager
+
+from backend.code_trust import WARNING, trusted_extension_location
+from backend.extension_api import Extension, ExtensionServerConfig, ExtensionWebUIConfig, read_manifest
 from backend.extension_paths import add_extension_path
-class ExtensionServerConfig(BaseModel):
-    venv: str = Field(default="shared", description="The virtual environment to use for the extension")
-    dependencies: list[str] = Field(default=[], description="The dependencies to install for the extension")
-    packages: list[str] = Field(default=[], description="The SSUI SDK packages provided by the extension (e.g. ssui_image)")
-    main: str = Field(default="extension.py", description="The main file to run for the extension")
+from .opener_service import FileOpenerManager
 
-class ExtensionWebUIConfig(BaseModel):
-    dist: str = Field(default="dist", description="The dist directory for the extension")
-    mount: str = Field(default="", description="The mount directory for the dist path")
-    file_opener: Optional[list[Dict[str, str]]] = Field(default=None, description="The file openers to extend")
-
-class Extension(BaseModel):
-    name: str = Field(description="The name of the extension")
-    path: str = Field(description="The path to the extension")
-    version: str = Field(description="The version of the extension")
-    server: ExtensionServerConfig = Field(default=ExtensionServerConfig(), description="The server configuration for the extension")
-    web_ui: ExtensionWebUIConfig = Field(default=ExtensionWebUIConfig(), description="The web UI configuration for the extension")
-
+logger = logging.getLogger(__name__)
 
 
 class ExtensionManager:
@@ -50,6 +38,7 @@ class ExtensionManager:
         return cls._instance
 
     def __init__(self, path: Optional[str] = None):
+        self.errors: dict[str, str] = {}
         self.modules: dict[str, Optional[ModuleType]] = {}
         self.extensions: dict[str, Extension] = {}
         if path is None:
@@ -58,54 +47,66 @@ class ExtensionManager:
         self.path = path
 
     def loadExtension(self, yaml_path: str, dir: str):
-        with open(yaml_path, "r") as f:
-            yaml_data = yaml.load(f, Loader=yaml.FullLoader)
-            yaml_data["path"] = os.path.join(self.path, dir)
-            if "name" not in yaml_data:
-                yaml_data["name"] = dir
-            if yaml_data["name"] not in self.extensions:
-                extension = Extension(
-                    name=yaml_data["name"],
-                    path=yaml_data["path"],
-                    version=yaml_data["version"],
-                    server=ExtensionServerConfig(**yaml_data.get("server", {})),
-                    web_ui=ExtensionWebUIConfig(**yaml_data.get("web_ui", {}))
-                )
-                self.extensions[yaml_data["name"]] = extension
+        directory = os.path.join(self.path, dir)
+        if not trusted_extension_location(directory):
+            logger.warning("Skipping untrusted extension %s. %s Add its absolute directory to "
+                           "SSUI_TRUSTED_EXTENSIONS and restart Server and Executor to approve.", directory, WARNING)
+            return
+        if os.path.abspath(yaml_path) != os.path.abspath(os.path.join(directory, "ssextension.yaml")):
+            raise ValueError("Expected ssextension.yaml in the extension directory")
+        extension = read_manifest(directory)
+        if extension.name in self.extensions:
+            raise ValueError(f"Duplicate extension name {extension.name}")
+        self.extensions[extension.name] = extension
+
+    def _failed(self, directory, exc):
+        self.errors[directory] = str(exc)
+        logger.warning("Skipping extension %s: %s", directory, exc)
 
     def detectExtensions(self, app: FastAPI):
-        for dir in os.listdir(self.path):
-            yaml_path = os.path.join(self.path, dir, "ssextension.yaml")
-            if os.path.exists(yaml_path):
-                self.loadExtension(yaml_path, dir)
-                        
-        self.loadFileOpener()
+        self.errors.clear()
+        self.extensions.clear()
+        self.modules.clear()
+        for directory in sorted(os.listdir(self.path)):
+            yaml_path = os.path.join(self.path, directory, "ssextension.yaml")
+            if os.path.isfile(yaml_path):
+                try:
+                    self.loadExtension(yaml_path, directory)
+                except Exception as exc:
+                    self._failed(directory, exc)
+
         self.loadPythonScripts(app)
         self.setFileAPIforExtension(app)
-                    
+        self.loadFileOpener()
+
     def getExtensions(self, name: str) -> Extension:
         return self.extensions[name]
     
     def loadPythonScripts(self, app: FastAPI):
-        for name, extension in self.extensions.items():
-            if extension.server and extension.server.main:
-                print(f"Loading {name} from {extension.server.main}")
-                script_path = os.path.join(extension.path, extension.server.main)
-                dir_path = os.path.dirname(script_path)
-                add_extension_path(dir_path)
-                import importlib.util
-                try:
-                    spec = importlib.util.spec_from_file_location(name, script_path)
-                    module = importlib.util.module_from_spec(spec)
-                    spec.loader.exec_module(module)
-                    self.modules[name] = module  # 保存模块
-
-                    router = getattr(module, "app", None)
-                    if router is not None:
-                        app.include_router(router, prefix=f"/extension/{name}")
-                except Exception as e:
-                    print(e)
-                    self.modules[name] = None
+        for name, extension in list(self.extensions.items()):
+            if not extension.server.main:
+                continue
+            script_path = os.path.join(extension.path, extension.server.main)
+            old_path = sys.path[:]
+            route_count = len(app.router.routes)
+            try:
+                add_extension_path(os.path.dirname(script_path))
+                spec = importlib.util.spec_from_file_location(name, script_path)
+                if spec is None or spec.loader is None:
+                    raise ValueError("Expected a Python entry point")
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                router = getattr(module, "app", None)
+                if router is not None:
+                    if not isinstance(router, APIRouter):
+                        raise TypeError("Extension app must be a fastapi.APIRouter")
+                    app.include_router(router, prefix=f"/extension/{name}")
+                self.modules[name] = module
+            except (Exception, SystemExit) as exc:
+                sys.path[:] = old_path
+                del app.router.routes[route_count:]
+                del self.extensions[name]
+                self._failed(os.path.basename(extension.path), exc)
 
     def setFileAPIforExtension(self, app: FastAPI):
         for name, extension in self.extensions.items():

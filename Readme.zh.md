@@ -48,6 +48,10 @@ Stable Scripts提供了良好的集成能力，可以让您在不同场景中使
 
 ### 开发者工具
 
+从[图像、视频与 3D 示例](examples/reference/README.md)开始，上传一张图片即可在 CPU 上体验自动 UI。分享单脚本工作流前，请阅读[导入导出说明](doc/WorkflowBundle.md)和[本机信任配置](doc/CodeTrust.md)。
+
+开发插件可从 [HelloSSUI](samples/plugins/HelloSSUI) 入手，参考[插件 API 与版本兼容规则](doc/PluginAPI.md)。
+
 我们提供了VSCode插件来帮助您编写Stable Scripts。您可以在VSCode内编辑代码并运行脚本。
 
 ![VSCode插件](doc/images/vscode-plugin.png)

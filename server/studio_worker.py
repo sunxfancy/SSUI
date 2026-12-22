@@ -33,8 +33,11 @@ def run(folder):
         job = Job.model_validate_json((folder / "job.json").read_bytes())
         (folder / "job.json").unlink()
         from backend.extension_paths import add_extension_path
+        from backend.code_trust import trusted_extension
         extensions = Path(__file__).resolve().parents[1] / "extensions"
         for package in extensions.glob("*/ssui_image"):
+            if not trusted_extension(package.parent):
+                continue
             add_extension_path(package.parent)
             break
         from ssui import Prompt
@@ -46,6 +49,8 @@ def run(folder):
         wan = job.family.startswith("Wan")
         if wan:
             for package in extensions.glob("*/ssui_video"):
+                if not trusted_extension(package.parent):
+                    continue
                 add_extension_path(package.parent)
             from backend.wan_training import train_video, fingerprint_video
         else:

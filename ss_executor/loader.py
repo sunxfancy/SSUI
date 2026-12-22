@@ -1,3 +1,4 @@
+from backend.code_trust import trusted_extension
 import os
 import yaml
 from pydantic import BaseModel, Field
@@ -50,7 +51,7 @@ class SSLoader:
         if os.path.isdir(extensions_root):
             for entry in os.listdir(extensions_root):
                 extension_dir = os.path.join(extensions_root, entry)
-                if not os.path.isdir(extension_dir):
+                if not os.path.isdir(extension_dir) or not trusted_extension(extension_dir):
                     continue
                 for sub in os.listdir(extension_dir):
                     sub_path = os.path.join(extension_dir, sub)

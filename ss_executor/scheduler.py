@@ -141,6 +141,8 @@ class TaskScheduler:
 
     def add_task(self, task: Task) -> str:
         """添加新任务"""
+        if task.task_id in self.tasks:
+            raise ValueError("Task ID already exists")
         self.tasks[task.task_id] = task
         self.task_completion_events[task.task_id] = asyncio.Event()
         self.all_tasks_completion_event.clear()

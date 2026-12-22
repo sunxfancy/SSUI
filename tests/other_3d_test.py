@@ -66,8 +66,12 @@ class Other3DWorkflowTest(unittest.TestCase):
         from pathlib import Path
         from ss_executor.__main__ import convert_task_param
 
+        from ss_executor.__main__ import PARAM_FACTORIES
+        from unittest.mock import patch
         # A real temporary package ensures this tests import behavior, rather than an attribute stub.
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory() as directory, patch(
+            'ss_executor.__main__.PARAM_FACTORIES', PARAM_FACTORIES | {'ssui_descriptor_fixture.loader.load'}
+        ):
             package = Path(directory) / 'ssui_descriptor_fixture'
             package.mkdir()
             (package / '__init__.py').write_text('', encoding='utf-8')

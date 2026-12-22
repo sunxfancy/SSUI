@@ -66,24 +66,22 @@ test('real workflow recovers from failure and queue cancellation, then renders t
       await secondRun.click();
       await expect.poll(async () => (await tasks()).some(t => t.status === 'waiting')).toBe(true);
       const { id } = (await tasks()).find(t => t.status === 'waiting')!;
-      const update = await page.evaluate(async taskId => {
-        const socket = new WebSocket('/ws');
-        try {
-          const received = new Promise(resolve => {
-            socket.onmessage = event => {
-              const message = JSON.parse(event.data);
-              if (message.type === 'task_update' && message.task.id === taskId) resolve(message.task);
-            };
-          });
-          await new Promise(resolve => socket.addEventListener('open', resolve, { once: true }));
-          const response = await fetch('/api/tasks/' + taskId + '/cancel', { method: 'POST' });
-          if (!(await response.json()).success) throw new Error('Queued cancellation rejected');
-          return await received;
-        } finally {
-          socket.close();
-        }
-      }, id);
-      expect(update).toMatchObject({ id, status: 'cancelled' });
+      const socket = await page.evaluateHandle(async () => {
+        const ws = new WebSocket('/ws');
+        await new Promise(resolve => ws.addEventListener('open', resolve, { once: true }));
+        return ws;
+      });
+      const update = socket.evaluate((ws, taskId) => new Promise(resolve => {
+        ws.onmessage = event => {
+          const message = JSON.parse(event.data);
+          if (message.type === 'task_update' && message.task.id === taskId) {
+            ws.close();
+            resolve(message.task);
+          }
+        };
+      }), id);
+      await second.getByRole('button', { name: '取消排队任务' }).click();
+      expect(await update).toMatchObject({ id, status: 'cancelled' });
       expect(await (await queued).json()).toEqual({ cancelled: true });
       await expect(second.getByText('任务已取消')).toBeVisible();
     });
