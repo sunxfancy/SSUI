@@ -127,15 +127,14 @@ class LoraTests(unittest.TestCase):
         module = load_adapter("extensions/Video/ssui_video/Wan22.py", {
             **fixtures.modules, "diffsynth.utils": utils,
             "diffsynth.pipelines.wan_video_new": wan})
-        for name in ("Wan22T2VA14BModel", "Wan22I2VA14BModel"):
+        for name, task in (("Wan22T2VA14BModel", "t2v"), ("Wan22I2VA14BModel", "i2v")):
             events = Mock()
             pipe.enable_vram_management = events.offload
-            with patch.object(module, "apply_dit_lora", events.lora):
+            with patch.object(module, "apply_wan_pair", events.pair):
                 getattr(module, name).load(high_noise_lora_path=self.path, high_noise_lora_weight=0.3,
                                           low_noise_lora_path=self.path, low_noise_lora_weight=-0.7)
-            self.assertEqual(events.mock_calls[0].args, (pipe.dit, self.path, 0.3))
-            self.assertEqual(events.mock_calls[1].args, (pipe.dit2, self.path, -0.7))
-            self.assertEqual(events.mock_calls[2][0], "offload")
+            events.pair.assert_called_once_with(pipe.dit, pipe.dit2, self.path, 0.3, self.path, -0.7, task)
+            self.assertEqual([event[0] for event in events.mock_calls], ["pair", "offload"])
 
     def test_flux2_lora_does_not_mutate_cached_base(self):
         from tests.flux2_test import _FakePipeline
