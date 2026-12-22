@@ -1,4 +1,4 @@
-"""Optional HoloPart amodal completion in an isolated native ROCm process."""
+"""Optional HoloPart amodal completion in an isolated native CUDA or ROCm process."""
 import json
 import os
 from pathlib import Path
@@ -40,7 +40,7 @@ def complete_parts(mesh: Mesh, steps=50, seed=42, resolution=8) -> Mesh:
     if not target.is_file() or not report.is_file():
         raise RuntimeError('HoloPart produced no validated result')
     metadata = json.loads(report.read_text(encoding='utf-8'))
-    if metadata['runtime']['backend'] != 'native-rocm' or metadata['input_parts'] != metadata['output_parts']:
+    if metadata['runtime']['backend'] not in ('native-rocm', 'native-cuda') or metadata['input_parts'] != metadata['output_parts']:
         raise RuntimeError('HoloPart runtime or part-count validation failed')
     import trimesh
     prepared = job / 'prepared.glb'

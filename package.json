@@ -168,6 +168,8 @@
     "test:bridge": "node dependencies/venv.cjs python -m unittest tests.generation_bridge_test -v",
     "test:runtime": "node --test dependencies/tests/*.test.cjs",
     "install:native": "node dependencies/venv.cjs python dependencies/native_cuda.py install --required",
+    "install:arm64-models": "node dependencies/venv.cjs python dependencies/arm64_sources.py",
+    "test:arm64-models": "node dependencies/venv.cjs python scripts/test_arm64_models.py",
     "doctor:native": "node dependencies/venv.cjs python dependencies/native_cuda.py doctor",
     "test:install": "node --test tests/install_linux.test.cjs",
     "test:package-resources": "node --test tests/package_resources.test.cjs",
