@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs';
+import { readFile, readTextFile, writeTextFile } from '@tauri-apps/plugin-fs';
 import {
   api,
   asImage,
@@ -10,6 +10,7 @@ import {
   guide,
   image,
   parseConfig,
+  nextClip,
   Config,
   Guide,
   State,
@@ -39,8 +40,28 @@ const phases: Record<string, string> = {
   done: '已完成',
   error: '失败',
   cancelled: '已取消',
-  sending: '准备图片',
+  sending: '准备素材',
 };
+function ClipPlayer({ path }: { path: string }) {
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    let objectUrl = '';
+    readFile(path).then((bytes) => {
+      if (!live) return;
+      objectUrl = URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
+      setUrl(objectUrl);
+    }).catch((e) => { if (live) setError(String(e)); });
+    return () => {
+      live = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [path]);
+  if (error) return <small role="alert">{error}</small>;
+  return url ? <video controls muted src={url} aria-label="原视频" style={{ width: '100%', maxHeight: 240 }}
+    onError={() => setError('当前 WebView 无法预览此编码，请尝试 H.264 MP4')} /> : <small>正在读取原视频…</small>;
+}
 function Thumb({ path }: { path: string }) {
   const [src, set] = useState('');
   useEffect(() => {
@@ -61,6 +82,10 @@ export function Studio({ training, file = '', preset, generate, acquire, openFil
     base: preset?.base || '',
     family: preset?.family || 'SD1',
   });
+  const video = training && c.family.startsWith('Wan');
+  const dual = training && c.family === 'Wan22_A14B';
+  const total = dual ? c.high.steps + c.low.steps : c.steps;
+  const [playing, play] = useState('');
   const [candidate, target] = useState('');
   const [path, setPath] = useState(file),
     [message, msg] = useState(''),
@@ -183,10 +208,11 @@ export function Studio({ training, file = '', preset, generate, acquire, openFil
         ? {
             ...c,
             samples: undefined,
+            steps: total,
             resume,
             mode: 'train',
             images: await Promise.all(
-              c.samples.map(async (s) => ({ image: await image(s.path), caption: s.caption })),
+              c.samples.map(async (s) => ({ image: video ? s.path : await image(s.path), caption: s.caption, start_frame: s.start_frame ?? 0 })),
             ),
           }
         : {
@@ -228,6 +254,7 @@ export function Studio({ training, file = '', preset, generate, acquire, openFil
       family: selected?.family || c.family,
       trigger: selected?.trigger || c.trigger,
     });
+  const videoResult = (selected?.family || c.family).startsWith('Wan');
   const losses = state.losses || [],
     max = losses.reduce((a, b) => Math.max(a, b), 0.001);
   const addWord = (s: string) =>
@@ -359,14 +386,41 @@ export function Studio({ training, file = '', preset, generate, acquire, openFil
             <div className="fields">
               <label>
                 架构
-                <select value={c.family} onChange={(e) => change({ family: e.target.value })}>
+                <select value={c.family} onChange={(e) => change({ family: e.target.value, samples: (e.target.value.startsWith('Wan')) === video ? c.samples : [] })}>
                   <option>SD1</option>
                   <option>SDXL</option>
+                  {training && <option value="Wan22_A14B">Wan 2.2 A14B · 双专家顺序训练</option>}
+                  {training && <option value="Wan22_5B">Wan 2.2 TI2V 5B · 文生视频</option>}
+                  {training && <option value="Wan21">Wan 2.1 T2V 1.3B · 视频</option>}
                 </select>
               </label>
               {number('随机种子', c.seed, (seed) => change({ seed }))}
-              {number(training ? '训练步数' : '采样步数', c.steps, (steps) => change({ steps }))}
-              {field('底模路径', c.base, (base) => change({ base }))}
+              {!dual && number(training ? '训练步数' : '采样步数', c.steps, (steps) => change({ steps }))}
+              {dual && <>
+                <label>任务
+                  <select value={c.task} onChange={e => change({ task: e.target.value })}>
+                    <option value="t2v">文生视频 · 875</option>
+                    <option value="i2v">图生视频 · 900</option>
+                  </select>
+                </label>
+                <small>共 {total} 步 · 高噪声完成后自动保存，释放模型后进入低噪声阶段</small>
+                {(['high', 'low'] as const).map(key => {
+                  const title = key === 'high' ? '高噪声' : '低噪声';
+                  const setExpert = (field: string, value: number) =>
+                    change({ [key]: { ...c[key], [field]: value } });
+                  return <fieldset className="wide" key={key}>
+                    <legend>{title}</legend>
+                    {field(title + '底模', key === 'high' ? c.base : c.low_base,
+                      path => change(key === 'high' ? { base: path } : { low_base: path }))}
+                    <div className="fields">
+                      {number(title + '步数', c[key].steps, v => setExpert('steps', v))}
+                      {number(title + '秩', c[key].rank, v => setExpert('rank', v))}
+                      {number(title + '学习率', c[key].lr, v => setExpert('lr', v), 0.00001)}
+                    </div>
+                  </fieldset>;
+                })}
+              </>}
+              {!dual && field(c.family === 'Wan22_5B' ? 'Wan 5B 底模 · 任选一个 DiT 分片' : video ? 'Wan 底模 · diffusion_pytorch_model.safetensors' : '底模路径', c.base, (base) => change({ base }))}
               {training ? (
                 <>
                   <label>
@@ -377,9 +431,10 @@ export function Studio({ training, file = '', preset, generate, acquire, openFil
                     触发词
                     <input value={c.trigger} onChange={(e) => change({ trigger: e.target.value })} />
                   </label>
-                  {number('秩 Rank', c.rank, (rank) => change({ rank }))}
+                  {!dual && number('秩 Rank', c.rank, (rank) => change({ rank }))}
+                  {video && number('每段帧数 · 5–81 (4n+1)', c.frames, (frames) => change({ frames }), 4)}
                   {number('分辨率', c.resolution, (resolution) => change({ resolution }), 64)}
-                  {number('学习率', c.lr, (lr) => change({ lr }), 0.00001)}
+                  {!dual && number('学习率', c.lr, (lr) => change({ lr }), 0.00001)}
                   {number('每 N 步保存 · 0 关闭', c.interval, (interval) => change({ interval }))}
                   {number('指定步暂停 · 0 关闭', c.pause_at, (pause_at) => change({ pause_at }))}
                 </>
@@ -409,6 +464,7 @@ export function Studio({ training, file = '', preset, generate, acquire, openFil
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
+                if (video) return;
                 const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith('image/'));
                 attempt(async () =>
                   change({
@@ -422,13 +478,13 @@ export function Studio({ training, file = '', preset, generate, acquire, openFil
                 );
               }}
             >
-              <h3>数据集 · {c.samples.length} 张</h3>
+              <h3>数据集 · {c.samples.length} {video ? '段' : '张'}</h3>
               {field('数据集目录', c.directory, (directory) => change({ directory }), true)}
               <div className="line">
-                <button onClick={() => attempt(async () => change({ samples: await dataset(c.directory) }))}>
+                <button onClick={() => attempt(async () => change({ samples: await dataset(c.directory, video) }))}>
                   读取数据集
                 </button>
-                <small>或拖入图片 · 标注仅写入配置</small>
+                <small>{video ? 'MP4 / MOV / WebM / AVI · 从起始帧连续取帧，居中裁正方形 · 读取同名 TXT' : '或拖入图片 · 标注仅写入配置'}</small>
               </div>
               <div className="line">
                 <input placeholder="统一标签" value={batch} onChange={(e) => tag(e.target.value)} />
@@ -445,9 +501,21 @@ export function Studio({ training, file = '', preset, generate, acquire, openFil
                   批量追加
                 </button>
               </div>
+              {video && playing && c.samples.some((s) => s.path === playing) && (
+                <ClipPlayer key={playing} path={playing} />
+              )}
               {c.samples.map((s, i) => (
                 <div key={i} className="line">
-                  <Thumb path={s.path} />
+                  {video ? <div title={s.path}>
+                    <button onClick={() => play(playing === s.path ? '' : s.path)}>
+                      {playing === s.path ? '收起' : '预览原片'} · {filename(s.path)}
+                    </button>
+                    <button onClick={() => attempt(async () => change({
+                      samples: [...c.samples.slice(0, i + 1), nextClip(s, c.frames), ...c.samples.slice(i + 1)],
+                    }))}>添加下一段</button>
+                    {number('起始帧 ' + (i + 1), s.start_frame ?? 0, (start_frame) =>
+                      change({ samples: c.samples.map((v, j) => i === j ? { ...v, start_frame } : v) }))}
+                  </div> : <Thumb path={s.path} />}
                   <textarea
                     aria-label={'标注 ' + (i + 1)}
                     value={s.caption}
@@ -569,7 +637,7 @@ export function Studio({ training, file = '', preset, generate, acquire, openFil
         <div>
           <section>
             <h3>
-              {training ? '训练监控' : '生成预览'} · {phases[state.phase] || '就绪'}
+              {training ? '训练监控' : '生成预览'} · {phases[state.phase] || '就绪'} {state.expert && (state.expert === 'high' ? '高噪声' : '低噪声')}
             </h3>
             {state.error && <p role="alert">{state.error}</p>}
             {training && busy && (
@@ -590,7 +658,7 @@ export function Studio({ training, file = '', preset, generate, acquire, openFil
             )}
             {losses.length > 0 && (
               <>
-                <progress value={state.step} max={Math.max(c.steps, state.step || 0)} />
+                <progress value={state.step} max={Math.max(total, state.step || 0)} />
                 <p>
                   {state.step} 步 · 损失 {losses[losses.length - 1].toFixed(5)}
                 </p>
@@ -625,15 +693,16 @@ export function Studio({ training, file = '', preset, generate, acquire, openFil
                 </button>
               ))}
             {state.checkpoints?.map((p) => (
-              <button key={p} title={p} onClick={() => useWeight(p)}>
-                {filename(p)} ↗
+              <button key={p} title={p} onClick={() => videoResult ? attempt(() => navigator.clipboard.writeText(p)) : useWeight(p)}>
+                {filename(p)} {videoResult ? '复制路径' : '↗'}
               </button>
             ))}
             {state.preview ? (
               <div className="result">
                 <img src={state.preview} alt="结果" />
                 <small>{state.path}</small>
-                {training && (
+                {videoResult && <small>在对应的 Wan 文生视频工作流中加载此 LoRA</small>}
+                {training && !videoResult && (
                   <button className="primary" onClick={() => useWeight(state.path!)}>
                     用于生成
                   </button>

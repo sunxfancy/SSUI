@@ -60,7 +60,7 @@ def available_adapters(installed):
             continue
         data = header(path)
         base = data.get("ss_base_model_version", "")
-        if base in ("sd-1", "sdxl", "flux", "flux-2"):
+        if base in ("sd-1", "sdxl", "flux", "flux-2", "Wan2.2-A14B-t2v", "Wan2.2-A14B-i2v"):
             models.append(ModelInfo(path=str(path), name=data.get("modelspec.title") or path.stem,
                                     base_model=base, tags=["lora"], description=""))
     return models
