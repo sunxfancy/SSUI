@@ -9,6 +9,30 @@ from backend.resource_monitor import GiB
 
 
 class RuntimeOffloadTests(unittest.TestCase):
+    @unittest.skipUnless(torch.backends.mps.is_available(), "requires MPS")
+    def test_mps_streaming_restores_cache_after_interruption(self):
+        from backend.model_manager.load.load_base import LoadedModelWithoutConfig
+        from backend.model_manager.load.model_cache.model_cache import ModelCache
+
+        cache = ModelCache(1, False, False, execution_device=torch.device("mps"))
+        model = torch.nn.Sequential(torch.nn.Linear(4, 8), torch.nn.Linear(8, 2)).eval()
+        x = torch.randn(3, 4)
+        expected = model(x).detach()
+        cache.put("stream", model)
+        record = cache.get("stream")
+        loaded = LoadedModelWithoutConfig(record, cache)
+        with torch.inference_mode(), self.assertRaisesRegex(ValueError, "interrupted"):
+            with loaded.stream_on_mps() as (_, staged):
+                torch.testing.assert_close(staged(x.to("mps")).cpu(), expected)
+                with self.assertRaisesRegex(RuntimeError, "exclusive"):
+                    cache.lock(record, None)
+                raise ValueError("interrupted")
+        self.assertFalse(record.is_locked)
+        self.assertFalse(record.streaming)
+        self.assertTrue(all(p.device.type == "cpu" for p in model.parameters()))
+        self.assertFalse(any(hasattr(m, "_hf_hook") for m in model.modules()))
+        torch.testing.assert_close(model(x), expected)
+
     def test_cpu_hooks_preserve_output_and_release_parameters(self):
         model = torch.nn.Sequential(torch.nn.Linear(4, 8), torch.nn.ReLU(), torch.nn.Linear(8, 2)).eval()
         x = torch.randn(3, 4)

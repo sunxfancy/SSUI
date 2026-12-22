@@ -1,39 +1,231 @@
-# MDM 文本生成动作
+# Motion extension
 
-`ssui_motion.MDM` 使用独立进程执行官方 MDM，不在 SSUI 主进程加载旧骨骼资产。
-`MDMTextToMotion` 返回 20 FPS、HumanML3D 22 关节的 XYZ 轨迹，并保留
-`motion.npz`、官方 `results.npy` 和 MP4 骨骼预览。NPZ 用
-`numpy.load(path, allow_pickle=False)` 读取，`joints` 的轴顺序是帧、关节、XYZ，
-坐标单位为米；它尚不是 FBX/BVH 或已重定向到具体角色的动画。
+For MDM text-to-motion setup, model assets and an example workflow, see the [MDM guide](MDM.md).
 
-## 环境
+ARDY, MotionSpaceFlow XYZ and HY-Motion 1.0 Lite are also available as independent
+text-to-motion workflows. See [deployment and real-GPU validation](../../doc/MotionModels.md).
 
-先安装仓库的 Python 3.12/CUDA 基础环境，再安装动作兼容依赖：
+The Motion extension provides both NVIDIA Kimodo text-to-motion generation and
+MediaPipe video pose recognition with BVH/Blender reconstruction.
 
-```bash
-node dependencies/venv.cjs python -m pip install wheel setuptools==69.5.1
-node dependencies/venv.cjs python -m pip install --no-build-isolation -r extensions/Motion/requirements.txt
+The Motion extension runs NVIDIA Kimodo in an isolated child environment. This
+keeps Kimodo's pinned `transformers==5.1.0` dependency from replacing the
+versions used by SSUI's Image and Video extensions, while reusing the project's
+verified CUDA/ROCm PyTorch installation. The installer only installs Kimodo's
+inference/export dependencies; its optional demo and native motion correction
+are separate.
+
+## Windows ARM64 CUDA workflow
+
+The native ARM64 CUDA path is validated with SOMA-RP-v1.1. Select the parent GPU
+environment explicitly when installing:
+
+```powershell
+./extensions/Motion/install_kimodo.ps1 `
+  -ProjectPython .build/cuda-arm64-venv/Scripts/python.exe `
+  -EnvironmentPath .build/motion-gpu/installed-venv
+$env:SSUI_KIMODO_PYTHON = "$PWD/.build/motion-gpu/installed-venv/Scripts/python.exe"
 ```
 
-基础环境的 `setuptools==70.2.0` 与旧 `clip-anytorch` 不兼容，动作环境使用
-69.5.1。NumPy、Chumpy 和 Matplotlib 的旧 API 兼容仅在 `mdm_runner.py`
-的子进程内启用。可用 `MDMModel.load` 的 `python_path` 指定独立动作环境解释器。
+Open `examples/advance/workflow-motion.py`, enter a motion description, and run.
+The `MotionClip` output supports playback, scrubbing, camera rotation, zoom,
+following the moving character, and NPZ/BVH/JSON downloads. Generated motion uses
+its actual skeleton hierarchy and Y-up world coordinates in meters, independently
+of the MediaPipe pose-recognition format.
 
-## 模型与数据
+The original `KimodoTextToMotion` function still returns the NPZ path for existing
+Python callers. The workflow uses `GenerateKimodoMotion` to return the typed clip.
 
-按 [MDM 官方说明](https://github.com/GuyTevet/motion-diffusion-model) 安装
-50 步 HumanML 模型、SMPL 资产和 HumanML3D 文本数据；文本推理不需要动作捕捉训练数据。
-本次验证使用 MDM `ef8edce6a53c6ab19e53b4d4dcf15bc0bc60a778`、
-HumanML3D `9176e8fb446b71c7d2a725eb5cf6fec1ae3b3c23`，以及官方
-`humanml_enc_512_50steps/model000750000.pt` 和相邻 `args.json`。
+See [native GPU validation](../../doc/KimodoGpu.md) for the actual model sources,
+acceptance command, BVH roundtrip results, and remaining limitations.
+
+## Apple Silicon / 16GB Mac
+
+The existing `txt2motion_kimodo` workflow now supports `device=auto|mps|cuda|cpu`
+and `text_encoder_device=auto|mps|cuda|cpu`. Auto selects CUDA first, then MPS,
+then CPU. On MPS, text encoding and motion inference run sequentially on GPU.
+The original CUDA/ROCm CLI path is retained.
 
 ```bash
-export SSUI_MDM_REPO=/absolute/path/to/motion-diffusion-model
-export SSUI_MDM_CHECKPOINT=save/humanml_enc_512_50steps/model000750000.pt
-export SSUI_MODEL_OUTPUT_DIR="$PWD/output/model-validation"
-SSUI_RUN_MODEL_TESTS=1 yarn test_on model.mdm_model_test
+yarn install:kimodo
+yarn test:kimodo:smoke --download-only
+yarn test:kimodo:smoke --workflow --duration 2 --steps 20 --output output/kimodo-mac-workflow
+yarn test:kimodo:preview
+SSUI_RUN_MOTION_RUNTIME_TESTS=1 yarn test
 ```
 
-`examples/advance/workflow-motion.py` 提供 SSUI 工作流。模型输入需指定官方源码目录和
-checkpoint；生成后显示动作视频，轨迹文件保存在输出目录的独立 `mdm-*` 子目录中。
-模型权重、SMPL 资产和数据集遵循各自上游许可。
+The Python installer creates `.venv/kimodo` using the current interpreter;
+Python 3.12 / macOS arm64 is verified. Core versions are constrained in
+`kimodo-macos-constraints.txt` (PyTorch 2.14.1, Transformers 5.1.0). It installs
+Kimodo source `1aece8c124d73d255ceff5086d983b844c9f4e94` and omits optional native
+motion correction. It does not update SSUI's main PyTorch 2.4.1 environment.
+
+The default small-memory model files need approximately 16.3GB of disk space:
+
+- Official `nvidia/Kimodo-SOMA-RP-v1.1`, revision `6c9233af1180b8151e3c4703477104af5dce9dd5`.
+- Community `raducius/Llama-3-8B-Instruct-LLM2Vec-mntp-merged`, revision
+  `61c9d7b02d40b7a770807c0a4e17a3ece59ccd27`. This is a community distribution of
+  the Llama-3 Instruct + MNTP text base, not an NVIDIA-supported checkpoint;
+  the Llama license still applies. Official gated Meta weights were unavailable
+  to this machine, so the actual Mac run used this explicitly pinned artifact.
+- Official McGill supervised LLM2Vec adapter, revision
+  `baa8ebf04a1c2500e61288e7dad65e8ae42601a7`.
+
+`--download-only` downloads these public artifacts, verifies LFS SHA-256 hashes,
+and writes `models/kimodo-mac/provenance.json`. The downloaded licenses remain
+alongside the files. `SSUI_KIMODO_MODEL_DIR` changes the root folder;
+`SSUI_KIMODO_TEXT_ENCODER_BASE` and `SSUI_KIMODO_TEXT_ENCODER_ADAPTER` can select
+compatible local safetensors directories. The streaming reader currently
+expects a single `model.safetensors` base file; arbitrary sharded/raw gated
+checkpoints require preparation before use.
+
+The text encoder uses the upstream LlamaBiModel and PEFT forward implementations.
+Weights are memory mapped and only one transformer block plus its LoRA weights
+is resident on GPU at a time. Blocks return to meta storage immediately after
+execution; text weights are released before loading the motion network. No
+quantization or fabricated embeddings are used. Model construction converts
+float64 statistics/schedule buffers to float32 before MPS placement; learned
+motion inference stays on MPS. CPU fallback is disabled in runtime tests.
+
+Verified result on this 16GB Mac: a walking prompt, 2 seconds, 30 FPS, 60 frames,
+77 joints, 20 denoising steps. Text encoding took about 14 seconds; a full SSUI
+sandbox workflow call took 18.85 seconds, including approximately 3.51 seconds
+for motion model loading, inference and export (single runs, not performance
+benchmarks). Outputs include `motion.npz`, `motion.bvh`, metadata, and optional
+`preview.gif` / `preview.mp4`. NPZ coordinates are in meters; the preview follows
+the root horizontally to keep the character visible. This is a skeleton preview,
+not a skinned character render.
+
+Validation includes a tiny same-code LLM2Vec/LoRA fixture: streamed FP32 differs
+from ordinary MPS by at most 2.38e-7 and BF16 matches exactly. An official trained
+Kimodo root-stage transformer matches CPU within a maximum absolute error of
+2.56e-6. These tests do not claim an in-memory 8B CPU comparison. Combined tests:
+156 total, 144 passed and 12 skipped, with real motion/video/TRELLIS MPS enabled.
+
+For debugging, use `--stage encode`, `--stage motion`, or `--stage check`.
+Motion-only execution verifies that `text.pt` belongs to the requested prompt.
+Only the SOMA-RP-v1.1 short text-to-motion path is verified on Mac; G1, constraints,
+multiple prompts and native motion correction are not claimed as validated.
+The MPS node currently handles one prompt/sample and disables native correction;
+foot sliding/contact cleanup may still be needed for production animation.
+
+## Windows AMDGPU setup
+
+From the repository root, after the normal `yarn` installation:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File extensions/Motion/install_kimodo.ps1
+```
+
+The installer creates `.venv/kimodo`, installs the official Kimodo source at a
+pinned commit, and reuses `.venv/Lib/site-packages` for PyTorch/ROCm. It skips
+the optional native `motion_correction` postprocessor; text-to-motion generation
+and NPZ/BVH export remain available.
+
+Kimodo's text encoder uses the gated
+`meta-llama/Meta-Llama-3-8B-Instruct` model. Request access on Hugging Face, then
+authenticate inside the child environment:
+
+```powershell
+.venv\kimodo\Scripts\hf.exe auth login
+```
+
+If Meta access is still pending, a compatible community snapshot may be used
+temporarily by setting `SSUI_KIMODO_TEXT_ENCODER_BASE` to its downloaded local
+snapshot directory. The tested fallback is
+`raducius/Llama-3-8B-Instruct-LLM2Vec-mntp-merged` at revision
+`01417d622e8a85d6f4b308dac0e37d478a9a87d1`. It is a community artifact under
+the Llama 3 license, not an NVIDIA-supported Kimodo dependency. Unset the
+variable to return to the official gated encoder.
+
+Generated files are written under the project `output/` directory. Set
+`SSUI_KIMODO_PYTHON` to use a different Kimodo interpreter. For cards with less
+than 16 GB VRAM, select `cpu` for `text_encoder_device`; the Kimodo denoiser will
+still run on the GPU.
+
+The bundled node exposes the SOMA and Unitree G1 checkpoints. SMPL-X needs the
+additional upstream SMPL-X/SOMA setup and is intentionally not offered by the
+default Windows installer.
+
+## Workflow node
+
+```python
+from ssui import Prompt
+from ssui.config import SSUIConfig
+from ssui_motion.Kimodo import KimodoTextToMotion
+
+config = SSUIConfig()
+motion_path = KimodoTextToMotion(
+    config("Kimodo Text To Motion"),
+    Prompt("A person walks forward and waves."),
+)
+```
+
+## Blender preview
+
+The generated SOMA BVH can be turned into a rendered skeleton preview with the
+bundled Blender script:
+
+```powershell
+blender --background --factory-startup `
+  --python extensions/Motion/render_bvh_blender.py -- `
+  --input output/motion.bvh --output-dir output/blender_preview `
+  --ffmpeg path/to/ffmpeg
+```
+
+The script converts Kimodo's centimeter BVH units to meters and produces a PNG
+preview, an H.264 MP4 animation, and an editable `.blend` scene.
+
+## Video pose recognition
+
+The pose workflow extracts MediaPipe Pose's 33 landmarks from a single-person
+video and returns:
+
+- a `Video` with a skeleton overlay for visual quality checks;
+- a `SkeletonAnimation` containing timestamps, normalized image coordinates,
+  relative 3D/world coordinates, and landmark confidence;
+- JSON, BVH, and retarget reports written by the executor.
+
+```python
+from ssui import SkeletonAnimation, Video, workflow
+from ssui_motion import PoseRecognitionOptions, recognize_pose
+
+@workflow
+def video_to_skeleton(video: Video) -> tuple[Video, SkeletonAnimation]:
+    options = PoseRecognitionOptions(sample_fps=24, smoothing=0.45)
+    return recognize_pose(video, options)
+```
+
+See `examples/advance/workflow-pose.py` for the complete node workflow. The
+node editor exposes sampling FPS, smoothing, detection/tracking confidence,
+missing-frame interpolation, and local MediaPipe model path controls.
+
+MediaPipe Solutions Pose uses its bundled model. MediaPipe Tasks downloads the
+official `pose_landmarker_full.task` once into `~/.cache/ssui/mediapipe/`. Set
+`SSUI_MODEL_CACHE`, or pass `PoseRecognitionOptions(model_path=...)`, for an
+offline model.
+
+## BVH and Blender comparison
+
+Skeleton results are exported as a 21-joint humanoid BVH with fixed median bone
+lengths, local XYZ rotations, continuous Euler angles, and a `.retarget.json`
+forward-kinematics error report. The `video_to_blender_comparison` workflow also
+creates a `.blend` scene, comparison frames/video, and a Blender-side numeric
+report.
+
+To run the complete video-to-Blender pipeline from a script:
+
+```powershell
+./extensions/Motion/blender/video_to_blender.ps1 `
+  -Video D:/videos/person.mp4 `
+  -OutputDir output/person-motion
+```
+
+The script uses a normal Blender executable when available and falls back to
+the official Microsoft Store/MSIX launcher without desktop automation. Use
+`-SkipBlender` to perform recognition and BVH export only.
+
+MediaPipe monocular world coordinates are hip-relative and cannot recover true
+global translation. The extension estimates camera-plane root motion from the
+hip trajectory; robust depth translation, foot locking, and skinned-character
+retargeting require additional constraints.
