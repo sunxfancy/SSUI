@@ -175,7 +175,7 @@ class Sandbox(ModuleExecutor):
         self.module_name = os.path.basename(path).split(".")[0]
         
         # 读取文件内容
-        with open(self.module_path, "r") as file:
+        with open(self.module_path, "r", encoding="utf-8-sig") as file:
             code = file.read()
             
         # 编译代码，允许注解

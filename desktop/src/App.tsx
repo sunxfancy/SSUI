@@ -1,3 +1,4 @@
+import {VideoStudio} from './VideoStudio'
 import {Studio} from './ImageStudio'
 import type {Preset} from './studio'
 import {useEffect, useRef, useState} from 'react';
@@ -112,6 +113,7 @@ const App = () => {
                 <Allotment.Pane preferredSize={360} minSize={360} maxSize={500}>
                     <div style={{ display: 'flex', height: '100%' }}>
                         <Navbar studio={studio} acquireModels={addModel} navIndex={navIndex} updateNavIndex={setNavIndex} openSettings={openSettings}
+                            video={() => tabWindowManagerRef.current?.openReactComponent(<VideoStudio />, '视频生成', 'video-studio')}
                             openFilm={() => tabWindowManagerRef.current?.openFile("Film Studio",
                                 (import.meta.env.DEV ? window.location.origin : getApiBaseUrl()) + "/film_studio/")} />
                         {/*<GenerateNavContent></GenerateNavContent>*/}

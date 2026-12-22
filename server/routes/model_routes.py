@@ -11,9 +11,11 @@ from fastapi.responses import JSONResponse
 from starlette.background import BackgroundTask
 
 from server.studio import router as studio_router
+from server.video_studio import router as video_router
 
 router = APIRouter()
 router.include_router(studio_router)
+router.include_router(video_router)
 
 
 @router.get("/api/model")

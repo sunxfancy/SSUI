@@ -36,7 +36,8 @@ function resolveConfig(env = process.env, repo = root, home = os.homedir()) {
     }
   }
   for (const key of ['SSUI_DIFFRHYTHM_CACHE', 'SSUI_HEARTMULA_CHECKPOINT', 'ACESTEP_CHECKPOINTS_DIR',
-    'SSUI_H3_NF4_MODEL_ROOT', 'SSUI_H3_PYTHON']) {
+    'SSUI_H3_NF4_MODEL_ROOT', 'SSUI_H3_PYTHON', 'SSUI_WAN_MODEL_ROOT',
+    'SSUI_WAN21_MODEL_DIR', 'SSUI_COGVIDEO2B_MODEL_DIR', 'SSUI_LTX_PYTHON', 'SSUI_LTX_MODEL_ROOT']) {
     if (config[key]) result[key] ||= config[key];
   }
   // Explicit paths (including WSL) take precedence over managed checkouts.

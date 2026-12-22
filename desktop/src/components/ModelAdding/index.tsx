@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import {VideoStudio} from '../../VideoStudio';
 import Queue from "../Queue";
 import { Button, Tabs, Tab, Card, Elevation } from '@blueprintjs/core';
 import CivitaiModels from './CivitaiModels';
@@ -110,7 +111,7 @@ const ModelAddingPage: React.FC<ModelAddingPageProps> = ({ initialTab = 'preset'
                     {t(tasks ? 'acquire.browse' : 'acquire.tasks')}
                 </Button>
             </header>
-            {tasks && <><NativeDownloads provider={downloaderProvider} /><Queue downloadsOnly /></>}
+            {tasks && <><Button icon="video" onClick={() => {setSelectedTabId("video"); showTasks(false)}}>管理视频模型下载</Button><NativeDownloads provider={downloaderProvider} /><Queue downloadsOnly /></>}
             <div hidden={tasks}>
             <Tabs
                 id="ModelAddingTabs"
@@ -123,6 +124,7 @@ const ModelAddingPage: React.FC<ModelAddingPageProps> = ({ initialTab = 'preset'
                     title={t('preset')}
                     panel={renderPresetModelsTab()}
                 />
+                <Tab id="video" title="视频模型" panel={<VideoStudio manageModels />} />
                 <Tab
                     id="civitai"
                     title="Civitai"

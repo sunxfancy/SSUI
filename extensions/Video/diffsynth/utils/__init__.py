@@ -209,7 +209,8 @@ class ModelConfig:
             # Download
             if self.local_model_path is None:
                 self.local_model_path = "./models"
-            if not skip_download:
+            offline = os.environ.get("HF_HUB_OFFLINE", "").lower() in ("1", "true", "yes")
+            if not skip_download and not offline:
                 downloaded_files = glob.glob(self.origin_file_pattern, root_dir=os.path.join(self.local_model_path, self.model_id))
                 if self.download_resource.lower() == "modelscope":
                     snapshot_download(
@@ -240,6 +241,8 @@ class ModelConfig:
                 self.path = os.path.join(self.local_model_path, self.model_id, self.origin_file_pattern)
             else:
                 self.path = glob.glob(os.path.join(self.local_model_path, self.model_id, self.origin_file_pattern))
+            if offline and (not self.path or (is_folder and not os.path.isdir(self.path))):
+                raise FileNotFoundError(f"Missing offline weights: {self.model_id}/{self.origin_file_pattern}")
             if isinstance(self.path, list) and len(self.path) == 1:
                 self.path = self.path[0]
 

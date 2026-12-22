@@ -21,7 +21,19 @@ class HunyuanVideoLLMEncoder(LlamaModel):
         cache_position = torch.arange(0, inputs_embeds.shape[1], device=inputs_embeds.device)
         position_ids = cache_position.unsqueeze(0)
 
-        causal_mask = self._update_causal_mask(attention_mask, inputs_embeds, cache_position, None, False)
+        if hasattr(self, "_update_causal_mask"):
+            causal_mask = self._update_causal_mask(attention_mask, inputs_embeds, cache_position, None, False)
+        else:
+            from transformers.masking_utils import create_causal_mask
+
+            causal_mask = create_causal_mask(
+                config=self.config,
+                input_embeds=inputs_embeds,
+                attention_mask=attention_mask,
+                cache_position=cache_position,
+                past_key_values=past_key_values,
+                position_ids=position_ids,
+            )
         hidden_states = inputs_embeds
 
         # create position embeddings to be shared across the decoder layers
@@ -32,17 +44,27 @@ class HunyuanVideoLLMEncoder(LlamaModel):
         for layer_id, decoder_layer in enumerate(self.layers):
             if self.auto_offload:
                 decoder_layer = deepcopy(decoder_layer).to(hidden_states.device)
-            layer_outputs = decoder_layer(
-                hidden_states,
-                attention_mask=causal_mask,
-                position_ids=position_ids,
-                past_key_value=past_key_values,
-                output_attentions=False,
-                use_cache=True,
-                cache_position=cache_position,
-                position_embeddings=position_embeddings,
-            )
-            hidden_states = layer_outputs[0]
+            if hasattr(self, "_update_causal_mask"):
+                layer_outputs = decoder_layer(
+                    hidden_states,
+                    attention_mask=causal_mask,
+                    position_ids=position_ids,
+                    past_key_value=past_key_values,
+                    output_attentions=False,
+                    use_cache=True,
+                    cache_position=cache_position,
+                    position_embeddings=position_embeddings,
+                )
+                hidden_states = layer_outputs[0]
+            else:
+                hidden_states = decoder_layer(
+                    hidden_states,
+                    attention_mask=causal_mask,
+                    position_ids=position_ids,
+                    past_key_values=past_key_values,
+                    cache_position=cache_position,
+                    position_embeddings=position_embeddings,
+                )
             if layer_id + hidden_state_skip_layer + 1 >= len(self.layers):
                 break
 
