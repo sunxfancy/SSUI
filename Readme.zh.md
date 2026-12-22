@@ -94,6 +94,40 @@ latent = SD1Latent(config("Create Empty Latent"))
 
 ## 设置开发环境
 
+### 无 GPU 联调完整应用
+
+在仓库根目录使用 Node.js 20+、Yarn Classic 和 Python 3.12。已有完整开发环境可直接运行最后一行。首次安装只需要以下依赖，跳过常规安装中的模型和推理环境。
+
+```bash
+SSUI_CI_SKIP_INSTALL=1 yarn install --frozen-lockfile
+python -m venv .venv
+node dependencies/venv.cjs python -m pip install -r dependencies/mock-requirements.txt
+yarn dev:mock --web
+```
+
+PowerShell 中将第一行换成以下三行。已有 `.venv` 时跳过创建步骤。
+
+```powershell
+$env:SSUI_CI_SKIP_INSTALL = "1"
+yarn install --frozen-lockfile
+Remove-Item Env:SSUI_CI_SKIP_INSTALL
+```
+
+| 命令 | 用途 |
+|---|---|
+| `yarn dev:mock --web` | 在 [浏览器](http://localhost:1420/) 加载桌面应用的 React 界面和功能页。工作区固定为 `examples/basic`，模拟 Tauri 的目录读取，不支持托盘、原生文件对话框和文件树增删。 |
+| `yarn dev:mock` | 启动 Tauri 桌面应用，使用真实工作区和文件管理。需先安装 [Tauri 系统依赖](https://v2.tauri.app/start/prerequisites/)。 |
+| `yarn dev:mock:server` | 单独启动 [FastAPI Mock 服务](http://127.0.0.1:7422/docs)，可供其他客户端联调。 |
+| `yarn test:mock` | 检查接口、脚本解析、工作流、任务和 WebSocket 事件。 |
+
+前两种启动方式已包含 Mock 服务和功能页热更新服务（7420），请先关闭占用 1420、7420、7422 的开发实例。修改 `desktop/src`、`frontend/functional_ui/src`、`frontend/ssui_components/src` 可热更新。修改 Python 服务后重启命令。
+
+1. 打开 `examples/basic`，点击 `workflow-sd1.py`，选择模拟模型并运行。任务队列会显示进度，结果区显示固定测试图片。打开高级参数中的 **Mock → fail** 可复现失败。
+2. 点击 `example.flow` 查看节点和连线，切换到 Functional UI 测试编译和参数输入。模型、扩展、设置和队列共用同一服务。
+3. [Mock 实现](server/mock_server.py) 复用 FastAPI 路由、工作流编译器和任务服务。它通过 AST 读取 `@workflow` 类型注解，不运行用户脚本、扩展 Python 入口或模型。动态类型、真实推理参数和部分媒体输出需要正式环境验证。模型搜索与下载使用离线数据。打开「添加模型」的本地扫描功能，选择目录会返回虚拟路径 `mock://models`。可模拟安装标为 20 GB 的模型，只有元数据写入 Mock 配置，不扫描本地模型目录，不创建下载目录、权重文件或软链接。扩展静态界面需单独构建，例如 `yarn build:components && yarn build:canvas`。
+
+**文件保存会写入磁盘**，包括浏览器模式下的示例脚本。建议在测试项目上操作。Mock 配置保存在 `resources/mock/ssui_config.json`，请勿填入真实令牌。服务仅用于可信本机环境。按 Ctrl+C 退出，恢复真实推理时使用完整依赖和 `yarn dev:desktop`。
+
 ### 依赖项
 
 首先，请检查您的设备上是否安装了以下依赖项。

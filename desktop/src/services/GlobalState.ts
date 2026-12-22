@@ -1,6 +1,10 @@
 import { load } from '@tauri-apps/plugin-store';
 import { invoke } from '@tauri-apps/api/core';
 
+export const mockMode = import.meta.env.DEV && import.meta.env.VITE_SSUI_MOCK === '1';
+
+export const browserMock = mockMode && import.meta.env.VITE_SSUI_WEB === '1';
+
 // 全局状态接口
 export interface RootState {
   path: string;
@@ -56,7 +60,8 @@ class GlobalStateManager {
       const production = import.meta.env.PROD;
 
       if (!production) {
-        const isUIServerUsed = await checkPort("localhost", 7420);
+        if (browserMock) await import('../browserMock');
+        const isUIServerUsed = mockMode || await checkPort("localhost", 7420);
         const isServerRunning = await checkServerStatus("localhost", 7422);
         const path: string = await invoke("get_dev_root");
         this.rootState = { path, version: 'dev', host: 'localhost', port: isUIServerUsed ? 7420 : 7422, isUIServerUsed, isServerRunning };

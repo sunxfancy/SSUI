@@ -59,7 +59,8 @@ async def _start_download(
 
     request_uuid = str(uuid.uuid4())
     local_dir = os.path.join(resources_dir, "downloads", record_id)
-    os.makedirs(local_dir, exist_ok=True)
+    if request.app.state.use_model_filesystem:
+        os.makedirs(local_dir, exist_ok=True)
     loop = asyncio.get_running_loop()
 
     async def broadcast_task(rid: str) -> None:

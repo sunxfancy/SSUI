@@ -13,6 +13,9 @@
     "extensions/example"
   ],
   "scripts": {
+    "dev:mock": "node scripts/dev-mock.cjs",
+    "dev:mock:server": "node dependencies/venv.cjs python -m server.mock_server",
+    "test:mock": "node dependencies/venv.cjs python -m unittest tests.mock_server_test tests.flow_operator_discovery_test tests.server_test",
     "dev:desktop_sb": "yarn workspace ssui-desktop storybook",
     "dev:desktop": "yarn build:frontend && yarn workspace ssui-desktop tauri dev",
     "dev:server": "yarn build:frontend && node dependencies/venv.cjs python -m server --dev",

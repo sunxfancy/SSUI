@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import path from 'path'
 import customImport from './customImport'
 
+const backend = process.env.VITE_SSUI_MOCK === '1' ? '127.0.0.1:7422' : 'localhost:7422';
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vitejs.dev/config/
@@ -48,23 +49,23 @@ export default defineConfig(async ({ mode }) => {
       },
       proxy: {
         '/api': {
-          target: 'http://localhost:7422',
+          target: `http://${backend}`,
           changeOrigin: true,
         },
         '/config': {
-          target: 'http://localhost:7422',
+          target: `http://${backend}`,
           changeOrigin: true,
         },
         '/file': {
-          target: 'http://localhost:7422',
+          target: `http://${backend}`,
           changeOrigin: true,
         },
         '/extension': {
-          target: 'http://localhost:7422',
+          target: `http://${backend}`,
           changeOrigin: true,
         },
         "/ws": {
-          target: 'ws://localhost:7422',
+          target: `ws://${backend}`,
           changeOrigin: true,
           ws: true,
         }
