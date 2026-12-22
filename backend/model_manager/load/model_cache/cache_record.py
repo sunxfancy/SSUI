@@ -17,6 +17,7 @@ class CacheRecord:
     # Model in memory.
     cached_model: CachedModelWithPartialLoad | CachedModelOnlyFullLoad
     _locks: int = 0
+    streaming: bool = False
 
     def lock(self) -> None:
         """Lock this record."""

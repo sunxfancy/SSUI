@@ -1,6 +1,10 @@
 import os
 from contextlib import asynccontextmanager
 
+from server.generation_bridge import GenerationBridge, router as generation_router
+from server.agent_bridge import router as agent_router
+from server.agent_catalog import router as agent_catalog_router
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
@@ -11,6 +15,7 @@ from server.extensions import ExtensionManager
 from server.opener_service import FileOpenerManager
 from server.routes import (
     config_routes,
+    resource_routes,
     extension_routes,
     file_routes,
     model_routes,
@@ -66,6 +71,7 @@ def create_app(
         yield
         # 关闭所有连接
         print("closing scheduler and all websocket connections.")
+        await app.state.generation_bridge.close()
         await scheduler.stop()
         websocket_service.stop()
 
@@ -77,6 +83,7 @@ def create_app(
     app.state.scheduler = scheduler
     app.state.script_service = script_service
     app.state.websocket_service = websocket_service
+    app.state.generation_bridge = GenerationBridge()
     app.state.task_service = task_service
     app.state.resources_dir = resources_dir
     app.state.settings_path = settings_path
@@ -89,6 +96,7 @@ def create_app(
         allow_headers=["*"],
     )
 
+    app.include_router(resource_routes.router)
     app.include_router(config_routes.router)
     app.include_router(model_routes.router)
     app.include_router(script_routes.router)
@@ -97,6 +105,9 @@ def create_app(
     app.include_router(extension_routes.router)
     app.include_router(websocket_routes.router)
     app.include_router(task_routes.router)
+    app.include_router(generation_router)
+    app.include_router(agent_router)
+    app.include_router(agent_catalog_router)
 
     # 对于静态数据的请求，使用文件资源管理器
     settings = config_service.get_settings()

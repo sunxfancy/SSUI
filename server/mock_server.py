@@ -159,6 +159,7 @@ class MockModels:
         await self.download_file(callback=report, **kwargs)
 
     hf_file_download = hf_download
+    modelscope_download = hf_download
 
 
 def create_mock_app(directory=ROOT / "resources" / "mock"):
@@ -192,7 +193,23 @@ def create_mock_app(directory=ROOT / "resources" / "mock"):
             return JSONResponse(data, status_code=status_code, headers=headers)
 
         path = request.url.path
+        if request.method == "POST" and path == "/api/preset_models/speed-test":
+            return reply({"items": []})
+        if path.startswith("/api/studio/jobs"):
+            return reply({"detail": "Studio GPU jobs are unavailable in mock mode"}, 503)
         if request.method == "GET":
+            if path == "/api/resources/":
+                return reply({"ram": {"total": 8 << 30, "available": 6 << 30, "used": 2 << 30},
+                              "gpus": [], "gpu_error": None})
+            if path == "/api/available_models":
+                return reply([m.model_dump() for m in config.get_installed_models()])
+            if path == "/api/adapter-info":
+                return reply({"detail": "Unknown installed LoRA"}, 404)
+            if path == "/api/modelscope/models":
+                return reply([])
+            if path.startswith("/api/modelscope/models/"):
+                from server.modelscope import normalize
+                return reply(normalize({"id": path.split("/models/", 1)[1]}))
             if path == "/api/preset_models":
                 model = dict(name="Mock SD", source="mock/demo", base="sd-1", type="main",
                              description="Local mock checkpoint")

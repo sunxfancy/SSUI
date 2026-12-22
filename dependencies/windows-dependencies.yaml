@@ -8,6 +8,7 @@ accelerate:
   isRoot: true
   dependents:
     - diffusers
+    - peft
 aiohappyeyeballs:
   version: "2.6.1"
   dependents:
@@ -15,6 +16,8 @@ aiohappyeyeballs:
 aiohttp:
   version: "3.11.14"
   isRoot: true
+  dependents:
+    - fsspec
 aioshutil:
   version: "1.5"
   isRoot: true
@@ -52,6 +55,10 @@ audioread:
   version: "3.0.1"
   dependents:
     - librosa
+beautifulsoup4:
+  version: "4.15.0"
+  dependents:
+    - gdown
 bitsandbytes:
   version: "0.45.4"
   isRoot: true
@@ -102,7 +109,7 @@ colorama:
 coloredlogs:
   version: "15.0.1"
   dependents:
-    - onnxruntime
+    - onnxruntime-gpu
 comm:
   version: "0.2.2"
   dependents:
@@ -150,6 +157,10 @@ deprecated:
   isRoot: true
   dependents:
     - pygltflib
+diff-gaussian-rasterization:
+  version: "0.0.0"
+  url: "https://github.com/sunxfancy/diff-gaussian-rasterization/releases/download/v0.1/diff_gaussian_rasterization-0.0.0-cp312-cp312-win_amd64.whl"
+  isRoot: true
 diffusers:
   version: "0.38.0"
   isRoot: true
@@ -201,6 +212,7 @@ filelock:
   dependents:
     - controlnet-aux
     - diffusers
+    - gdown
     - huggingface-hub
     - torch
     - transformers
@@ -220,7 +232,7 @@ flatbuffers:
   version: "25.2.10"
   dependents:
     - mediapipe
-    - onnxruntime
+    - onnxruntime-gpu
 fonttools:
   version: "4.56.0"
   dependents:
@@ -234,12 +246,17 @@ fsspec:
   version: "2024.6.1"
   dependents:
     - huggingface-hub
+    - lightning
+    - pytorch-lightning
     - torch
 ftfy:
   version: "6.3.1"
   isRoot: true
   dependents:
     - clip-anytorch
+gdown:
+  version: "6.5.1"
+  isRoot: true
 gguf:
   version: "0.14.0"
   isRoot: true
@@ -257,7 +274,7 @@ hf-transfer:
   dependents:
     - huggingface-hub
 hf-xet:
-  version: "1.1.2"
+  version: "1.7.1"
   dependents:
     - huggingface-hub
 httpcore:
@@ -280,6 +297,7 @@ huggingface-hub:
     - accelerate
     - controlnet-aux
     - diffusers
+    - peft
     - timm
     - tokenizers
     - transformers
@@ -289,6 +307,9 @@ humanfriendly:
     - coloredlogs
 hydra-core:
   version: "1.3.2"
+  isRoot: true
+hyperpyyaml:
+  version: "1.2.2"
   isRoot: true
 idna:
   version: "3.4"
@@ -319,6 +340,9 @@ importlib-resources:
   version: "6.5.2"
   dependents:
     - wetextprocessing
+inflect:
+  version: "7.6.0"
+  isRoot: true
 ipycanvas:
   version: "0.13.3"
   dependents:
@@ -345,6 +369,10 @@ itsdangerous:
   version: "2.2.0"
   dependents:
     - flask
+jaraco-functools:
+  version: "4.6.0"
+  dependents:
+    - inflect
 jax:
   version: "0.5.3"
   dependents:
@@ -387,9 +415,12 @@ jupyter-core:
     - jupyter-client
 jupyterlab-widgets:
   version: "3.0.13"
-  isRoot: true
   dependents:
     - ipywidgets
+kaolin:
+  version: "0.17.0"
+  url: "https://nvidia-kaolin.s3.us-east-2.amazonaws.com/torch-2.4.0_cu124/kaolin-0.17.0-cp312-cp312-win_amd64.whl"
+  isRoot: true
 kiwisolver:
   version: "1.4.8"
   dependents:
@@ -413,6 +444,15 @@ lazy-loader:
 librosa:
   version: "0.11.0"
   isRoot: true
+lightning:
+  version: "2.6.6"
+  isRoot: true
+lightning-utilities:
+  version: "0.11.8"
+  dependents:
+    - lightning
+    - pytorch-lightning
+    - torchmetrics
 llvmlite:
   version: "0.44.0"
   dependents:
@@ -462,6 +502,8 @@ moderngl:
 more-itertools:
   version: "10.7.0"
   dependents:
+    - inflect
+    - jaraco-functools
     - openai-whisper
 mpmath:
   version: "1.3.0"
@@ -502,7 +544,6 @@ numba:
     - pymatting
 numpy:
   version: "1.26.3"
-  isRoot: true
   dependents:
     - accelerate
     - bitsandbytes
@@ -524,11 +565,12 @@ numpy:
     - numba
     - nvdiffrast
     - onnx
-    - onnxruntime
+    - onnxruntime-gpu
     - openai-whisper
     - opencv-contrib-python
     - opencv-python
     - opencv-python-headless
+    - peft
     - plyfile
     - pymatting
     - pymeshfix
@@ -542,6 +584,7 @@ numpy:
     - spandrel
     - spconv-cu124
     - tifffile
+    - torchmetrics
     - torchsde
     - torchvision
     - transformers
@@ -549,15 +592,20 @@ numpy:
     - warp-lang
     - xatlas
     - xformers
+nvdiffrast:
+  version: "0.3.3.1"
+  url: "https://github.com/sunxfancy/nvdiffrast/releases/download/v0.3.3.1/nvdiffrast-0.3.3.1-cp312-cp312-win_amd64.whl"
+  isRoot: true
 omegaconf:
   version: "2.3.0"
+  isRoot: true
   dependents:
     - hydra-core
 onnx:
   version: "1.17.0"
   isRoot: true
-onnxruntime:
-  version: "1.21.0"
+onnxruntime-gpu:
+  version: "1.22.0"
   isRoot: true
 openai-whisper:
   version: "20240930"
@@ -587,11 +635,16 @@ packaging:
     - hydra-core
     - kornia
     - lazy-loader
+    - lightning
+    - lightning-utilities
     - marshmallow
     - matplotlib
-    - onnxruntime
+    - onnxruntime-gpu
+    - peft
     - pooch
+    - pytorch-lightning
     - scikit-image
+    - torchmetrics
     - transformers
 parso:
   version: "0.8.4"
@@ -602,6 +655,9 @@ pccm:
   dependents:
     - cumm-cu124
     - spconv-cu124
+peft:
+  version: "0.17.1"
+  isRoot: true
 picklescan:
   version: "0.0.24"
   isRoot: true
@@ -653,12 +709,13 @@ protobuf:
   dependents:
     - mediapipe
     - onnx
-    - onnxruntime
+    - onnxruntime-gpu
 psutil:
   version: "7.0.0"
   dependents:
     - accelerate
     - imageio
+    - peft
 pure-eval:
   version: "0.2.3"
   dependents:
@@ -708,6 +765,10 @@ pymatting:
 pymeshfix:
   version: "0.17.0"
   isRoot: true
+pynini:
+  version: "2.1.6.post1"
+  url: "https://github.com/sunxfancy/pynini-2.1.6.post1/releases/download/2.1.6.post1/pynini-2.1.6.post1-cp312-cp312-win_amd64.whl"
+  isRoot: true
 pyparsing:
   version: "3.2.3"
   dependents:
@@ -717,6 +778,10 @@ pyreadline3:
   version: "3.5.4"
   dependents:
     - humanfriendly
+pysocks:
+  version: "1.7.1"
+  dependents:
+    - requests
 python-dateutil:
   version: "2.9.0.post0"
   dependents:
@@ -731,6 +796,10 @@ python-multipart:
   version: "0.0.20"
   dependents:
     - fastapi
+pytorch-lightning:
+  version: "2.6.6"
+  dependents:
+    - lightning
 pyvista:
   version: "0.44.2"
   isRoot: true
@@ -751,7 +820,11 @@ pyyaml:
     - accelerate
     - gguf
     - huggingface-hub
+    - hyperpyyaml
+    - lightning
     - omegaconf
+    - peft
+    - pytorch-lightning
     - timm
     - transformers
     - uvicorn
@@ -779,6 +852,7 @@ requests:
   dependents:
     - ccimport
     - diffusers
+    - gdown
     - huggingface-hub
     - modelscope
     - pooch
@@ -789,6 +863,7 @@ restrictedpython:
   isRoot: true
 rich:
   version: "13.9.4"
+  isRoot: true
   dependents:
     - rich-toolkit
     - typer
@@ -801,12 +876,22 @@ rpds-py:
   dependents:
     - jsonschema
     - referencing
+ruamel-yaml:
+  version: "0.18.6"
+  isRoot: true
+  dependents:
+    - hyperpyyaml
+ruamel-yaml-clib:
+  version: "0.2.15"
+  dependents:
+    - ruamel-yaml
 safetensors:
   version: "0.8.0"
   isRoot: true
   dependents:
     - accelerate
     - diffusers
+    - peft
     - spandrel
     - timm
     - transformers
@@ -846,6 +931,7 @@ sentencepiece:
 setuptools:
   version: "70.2.0"
   dependents:
+    - lightning-utilities
     - torch
 shellingham:
   version: "1.5.4"
@@ -868,6 +954,10 @@ soundfile:
   isRoot: true
   dependents:
     - librosa
+soupsieve:
+  version: "4.1"
+  dependents:
+    - beautifulsoup4
 soxr:
   version: "0.5.0.post1"
   dependents:
@@ -890,7 +980,7 @@ sympy:
   version: "1.13.1"
   dependents:
     - cumm-cu124
-    - onnxruntime
+    - onnxruntime-gpu
     - torch
 termcolor:
   version: "2.5.0"
@@ -935,16 +1025,29 @@ torch:
     - controlnet-aux
     - diffusers
     - kornia
+    - lightning
     - openai-whisper
+    - peft
+    - pytorch-lightning
     - spandrel
     - timm
     - torchaudio
+    - torchmetrics
     - torchsde
     - torchvision
     - xformers
+torch-scatter:
+  version: "2.1.2+pt24cu124"
+  url: "https://data.pyg.org/whl/torch-2.4.0%2Bcu124/torch_scatter-2.1.2%2Bpt24cu124-cp312-cp312-win_amd64.whl"
+  isRoot: true
 torchaudio:
   version: "2.4.1+cu124"
   isRoot: true
+torchmetrics:
+  version: "1.0.3"
+  dependents:
+    - lightning
+    - pytorch-lightning
 torchsde:
   version: "0.2.6"
   isRoot: true
@@ -965,11 +1068,15 @@ tqdm:
   version: "4.66.5"
   dependents:
     - clip-anytorch
+    - gdown
     - gguf
     - huggingface-hub
     - kaolin
+    - lightning
     - modelscope
     - openai-whisper
+    - peft
+    - pytorch-lightning
     - rembg
     - transformers
 traitlets:
@@ -990,6 +1097,7 @@ transformers:
   isRoot: true
   dependents:
     - compel
+    - peft
     - transformers-stream-generator
 transformers-stream-generator:
   version: "0.0.4"
@@ -1000,24 +1108,33 @@ trimesh:
 triton-windows:
   version: "3.1.0.post17"
   isRoot: true
+typeguard:
+  version: "4.6.0"
+  dependents:
+    - inflect
 typer:
   version: "0.15.2"
   dependents:
     - fastapi-cli
 typing-extensions:
-  version: "4.12.2"
+  version: "4.16.0"
   dependents:
     - anyio
+    - beautifulsoup4
     - fastapi
     - huggingface-hub
     - librosa
+    - lightning
+    - lightning-utilities
     - pydantic
     - pydantic-core
+    - pytorch-lightning
     - pyvista
     - referencing
     - rich-toolkit
     - spandrel
     - torch
+    - typeguard
     - typer
     - typing-inspect
     - typing-inspection
@@ -1032,6 +1149,7 @@ typing-inspection:
 urllib3:
   version: "1.26.13"
   dependents:
+    - gdown
     - modelscope
     - requests
 usd-core:
@@ -1070,9 +1188,15 @@ websockets:
     - uvicorn
 werkzeug:
   version: "3.1.3"
-  isRoot: true
   dependents:
     - flask
+wetextprocessing:
+  version: "1.0.4"
+  url: "https://github.com/sunxfancy/pynini-2.1.6.post1/releases/download/2.1.6.post1/WeTextProcessing-1.0.4-py3-none-any.whl"
+  isRoot: true
+wget:
+  version: "3.2"
+  isRoot: true
 widgetsnbextension:
   version: "4.0.13"
   dependents:

@@ -7,8 +7,16 @@
 # license agreement from NVIDIA CORPORATION & AFFILIATES is strictly prohibited.
 
 import torch
+from ....modules.sparse.topology import unique_rows
 from .tables import *
-from kaolin.utils.testing import check_tensor
+
+def check_tensor(tensor, shape, throw=True):
+    """FlexiCubes only needs Kaolin's shape check, not its native operators."""
+    valid = isinstance(tensor, torch.Tensor) and tensor.ndim == len(shape) and all(
+        expected is None or actual == expected for actual, expected in zip(tensor.shape, shape))
+    if not valid and throw:
+        raise ValueError(f"Expected tensor shape {shape}, got {getattr(tensor, 'shape', None)}")
+    return valid
 
 __all__ = [
     'FlexiCubes'
@@ -48,7 +56,7 @@ class FlexiCubes:
         self.adj_pairs = torch.tensor([0, 1, 1, 3, 3, 2, 2, 0], dtype=torch.long, device=device)
 
     def __call__(self, voxelgrid_vertices, scalar_field, cube_idx, resolution, qef_reg_scale=1e-3,
-                 weight_scale=0.99, beta=None, alpha=None, gamma_f=None, voxelgrid_colors=None, training=False):
+                 weight_scale=0.99, beta=None, alpha=None, gamma_f=None, voxelgrid_colors=None, training=False, cube_coords=None):
         assert torch.is_tensor(voxelgrid_vertices) and \
             check_tensor(voxelgrid_vertices, (None, 3), throw=False), \
             "'voxelgrid_vertices' should be a tensor of shape (num_vertices, 3)"
@@ -87,7 +95,7 @@ class FlexiCubes:
         if voxelgrid_colors is not None:
             voxelgrid_colors = torch.sigmoid(voxelgrid_colors)
 
-        case_ids = self._get_case_id(occ_fx8, surf_cubes, resolution)
+        case_ids = self._get_case_id(occ_fx8, surf_cubes, resolution, cube_coords)
 
         surf_edges, idx_map, edge_counts, surf_edges_mask = self._identify_surf_edges(
             scalar_field, cube_idx, surf_cubes
@@ -135,7 +143,7 @@ class FlexiCubes:
         return beta[surf_cubes], alpha[surf_cubes], gamma_f[surf_cubes]
 
     @torch.no_grad()
-    def _get_case_id(self, occ_fx8, surf_cubes, res):
+    def _get_case_id(self, occ_fx8, surf_cubes, res, cube_coords=None):
         """
         Obtains the ID of topology cases based on cell corner occupancy. This function resolves the 
         ambiguity in the Dual Marching Cubes (DMC) configurations as described in Section 1.3 of the 
@@ -149,13 +157,16 @@ class FlexiCubes:
         if not isinstance(res, (list, tuple)):
             res = [res, res, res]
 
-        # The 'problematic_configs' only contain configurations for surface cubes. Next, we construct a 3D array,
-        # 'problem_config_full', to store configurations for all cubes (with default config for non-surface cubes).
-        # This allows efficient checking on adjacent cubes.
-        problem_config_full = torch.zeros(list(res) + [5], device=self.device, dtype=torch.long)
-        vol_idx = torch.nonzero(problem_config_full[..., 0] == 0)  # N, 3
-        vol_idx_problem = vol_idx[surf_cubes][to_check]
-        problem_config_full[vol_idx_problem[..., 0], vol_idx_problem[..., 1], vol_idx_problem[..., 2]] = problem_config
+        # Only the ambiguity flag is needed when checking neighboring cells.
+        if not len(problem_config):
+            return case_ids
+        if cube_coords is None:
+            cube_coords = surf_cubes.reshape(res).nonzero()
+        else:
+            cube_coords = cube_coords[surf_cubes]
+        vol_idx_problem = cube_coords[to_check].long()
+        ambiguous = torch.zeros(res, device=self.device, dtype=torch.bool)
+        ambiguous[tuple(vol_idx_problem.T)] = True
         vol_idx_problem_adj = vol_idx_problem + problem_config[..., 1:4]
 
         within_range = (
@@ -169,10 +180,7 @@ class FlexiCubes:
         vol_idx_problem = vol_idx_problem[within_range]
         vol_idx_problem_adj = vol_idx_problem_adj[within_range]
         problem_config = problem_config[within_range]
-        problem_config_adj = problem_config_full[vol_idx_problem_adj[..., 0],
-                                                 vol_idx_problem_adj[..., 1], vol_idx_problem_adj[..., 2]]
-        # If two cubes with cases C16 and C19 share an ambiguous face, both cases are inverted.
-        to_invert = (problem_config_adj[..., 0] == 1)
+        to_invert = ambiguous[tuple(vol_idx_problem_adj.T)]
         idx = torch.arange(case_ids.shape[0], device=self.device)[to_check][within_range][to_invert]
         case_ids.index_put_((idx,), problem_config[to_invert][..., -1])
         return case_ids
@@ -186,7 +194,7 @@ class FlexiCubes:
         """
         occ_n = scalar_field < 0
         all_edges = cube_idx[surf_cubes][:, self.cube_edges].reshape(-1, 2)
-        unique_edges, _idx_map, counts = torch.unique(all_edges, dim=0, return_inverse=True, return_counts=True)
+        unique_edges, _idx_map, counts = unique_rows(all_edges)
 
         unique_edges = unique_edges.long()
         mask_edges = occ_n[unique_edges.reshape(-1)].reshape(-1, 2).sum(-1) == 1
@@ -220,8 +228,8 @@ class FlexiCubes:
         """
         edge_dim = edges_weight.dim() - 2
         assert edges_weight.shape[edge_dim] == 2
-        edges_weight = torch.cat([torch.index_select(input=edges_weight, index=torch.tensor(1, device=self.device), dim=edge_dim), -
-                                 torch.index_select(input=edges_weight, index=torch.tensor(0, device=self.device), dim=edge_dim)]
+        edges_weight = torch.cat([torch.index_select(input=edges_weight, index=torch.tensor([1], device=self.device), dim=edge_dim), -
+                                 torch.index_select(input=edges_weight, index=torch.tensor([0], device=self.device), dim=edge_dim)]
                                  , edge_dim)
         denominator = edges_weight.sum(edge_dim)
         ue = (edges_x * edges_weight).sum(edge_dim) / denominator

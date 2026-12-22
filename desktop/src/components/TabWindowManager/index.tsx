@@ -146,8 +146,8 @@ export class TabWindowManager extends Component<{}, State> {
   }
 
   // 打开React组件
-  public openReactComponent(component: React.ReactNode, title: string) {
-    const tabId = '#internal-' + title;
+  public openReactComponent(component: React.ReactNode, title: string, key = title) {
+    const tabId = '#internal-' + key;
 
     this.setState(prevState => {
       const model = prevState.model;

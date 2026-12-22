@@ -3,6 +3,8 @@
 Base class for model loading in InvokeAI.
 """
 
+import os
+
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from logging import Logger
@@ -67,6 +69,31 @@ class LoadedModelWithoutConfig:
         self._cache.unlock(self._cache_record)
 
     @contextmanager
+    def model_on_host(self):
+        """Reserve a CPU model exclusively without first loading it onto MPS."""
+        self._cache.lock(self._cache_record, None, host_only=True)
+        try:
+            yield None, self.model
+        finally:
+            self._cache.unlock(self._cache_record)
+
+    @contextmanager
+    def stream_on_mps(self):
+        """Pin the CPU cache entry while Accelerate stages individual layers."""
+        from accelerate import cpu_offload
+        from accelerate.hooks import remove_hook_from_module
+
+        with self.model_on_host() as (_, model):
+            if any(hasattr(module, "_hf_hook") for module in model.modules()):
+                raise RuntimeError("Model already has Accelerate hooks")
+            try:
+                cpu_offload(model, execution_device=torch.device("mps"))
+                yield None, model
+            finally:
+                remove_hook_from_module(model, recurse=True)
+                torch.mps.empty_cache()
+
+    @contextmanager
     def model_on_device(
         self, working_mem_bytes: Optional[int] = None
     ) -> Generator[Tuple[Optional[Dict[str, torch.Tensor]], AnyModel], None, None]:
@@ -104,7 +131,7 @@ class LoadedModel(LoadedModelWithoutConfig):
 
 
 class ModelLoaderConfig(BaseModel):
-    models_path: Path = Field(default=Path("models"), description="Path to the models directory.")
+    models_path: Path = Field(default_factory=lambda: Path(os.environ.get("SSUI_MODEL_DIR", "models")).expanduser(), description="Path to the models directory.")
 
 class ModelLoaderBase(ABC):
     """Abstract base class for loading models into RAM/VRAM."""

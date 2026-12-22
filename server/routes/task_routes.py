@@ -6,8 +6,10 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
+from server.models import AsyncStart, TaskList, TaskMutationResult
 
 router = APIRouter()
+_downloads = set()
 
 
 def _scheduler_task_to_dict(task) -> Dict[str, Any]:
@@ -57,9 +59,10 @@ async def _start_download(
     websocket_service = request.app.state.websocket_service
     resources_dir = request.app.state.resources_dir
 
-    request_uuid = str(uuid.uuid4())
+    request_uuid = record_id if kind.startswith("preset:") else str(uuid.uuid4())
     local_dir = os.path.join(resources_dir, "downloads", record_id)
-    if request.app.state.use_model_filesystem:
+    use_model_filesystem = getattr(request.app.state, "use_model_filesystem", True)
+    if use_model_filesystem and not kind.startswith("preset:"):
         os.makedirs(local_dir, exist_ok=True)
     loop = asyncio.get_running_loop()
 
@@ -73,6 +76,9 @@ async def _start_download(
         request_uuid: str,
         callback_data: Dict[str, Any],
     ) -> None:
+        record = task_service.get(record_id)
+        if record is None or record.status in ("completed", "failed", "cancelled"):
+            return
         progress_data = callback_data.get("download_progress") or callback_data.get("download_error")
         error = callback_data.get("download_error")
         if isinstance(progress_data, dict):
@@ -101,6 +107,9 @@ async def _start_download(
         request_uuid: str,
         extra_data: Optional[Dict[str, Any]] = None,
     ) -> None:
+        record = task_service.get(record_id)
+        if record is None or record.status in ("completed", "failed", "cancelled"):
+            return
         extra = extra_data or {}
         error = extra.get("error")
         task_service.update(
@@ -114,15 +123,55 @@ async def _start_download(
         )
         websocket_service.send_finish(client_id, request_uuid, extra)
 
+    task_service.update(record_id, status="processing")
     await _notify_task_started(task_service, websocket_service, record_id)
 
-    if url and url.startswith(("http://", "https://")):
+    if kind.startswith("preset:") and use_model_filesystem:
+        from server.preset_download import MODES, download, model_root
+        from server.routes.model_routes import preset_models
+
+        def cancelled():
+            record = task_service.get(record_id)
+            return not record or record.status == "cancelled"
+
+        def report(percent, host, filename):
+            record = task_service.get(record_id)
+            if record and record.status == "processing":
+                task_service.update(record_id, meta={**record.meta, "host": host, "file": filename})
+                progress_callback("task", request_uuid, {"download_progress": {"progress": percent}})
+
+        def notify(*args):
+            loop.call_soon_threadsafe(report, *args)
+
+        async def worker():
+            try:
+                mode = kind.split(":", 1)[1]
+                groups = (await preset_models())["items"]
+                group = next((g for g in groups if g["id"] == repo_id), None)
+                if not group or mode not in MODES:
+                    raise ValueError("Unknown preset or download route")
+                await asyncio.to_thread(download, group, model_root(resources_dir), mode, cancelled, notify)
+            except Exception as exc:
+                finish_callback("task", request_uuid, {"error": str(exc) or type(exc).__name__})
+            else:
+                finish_callback("task", request_uuid)
+
+        task = asyncio.create_task(worker())
+        _downloads.add(task)
+        task.add_done_callback(_downloads.discard)
+    elif url and url.startswith(("http://", "https://")):
         await model_service.download_file(
             url=url,
             local_dir=local_dir,
             client_id="task",
             request_uuid=request_uuid,
             callback=progress_callback,
+            finish_callback=finish_callback,
+        )
+    elif repo_id and kind == "modelscope":
+        await model_service.modelscope_download(
+            repo_id=repo_id, local_dir=local_dir, client_id="task",
+            request_uuid=request_uuid, callback=hf_progress_callback,
             finish_callback=finish_callback,
         )
     elif repo_id:
@@ -158,7 +207,7 @@ async def _notify_task_started(task_service, websocket_service, record_id: str) 
         await websocket_service.broadcast({"type": "task_update", "task": record.to_dict()})
 
 
-@router.get("/api/tasks")
+@router.get("/api/tasks", response_model=TaskList)
 async def list_tasks(
     request: Request,
     kind: Optional[str] = None,
@@ -179,7 +228,7 @@ async def list_tasks(
     return {"items": items}
 
 
-@router.post("/api/tasks/download")
+@router.post("/api/tasks/download", response_model=AsyncStart)
 async def create_download_task(
     request: Request,
     kind: str = Body("url", embed=True),
@@ -189,6 +238,11 @@ async def create_download_task(
 ):
     """创建下载任务并后台执行（支持 HTTP(S) 直链与 HuggingFace 仓库）。"""
     task_service = request.app.state.task_service
+    if kind.startswith("preset:"):
+        for active in task_service.list(kind="download"):
+            if (active.status in ("waiting", "processing") and active.meta.get("repo_id") == repo_id
+                    and str(active.meta.get("kind")).startswith("preset:")):
+                return {"type": "start", "task_id": active.id, "request_uuid": active.id}
     record = task_service.add("download", name, {"kind": kind, "url": url, "repo_id": repo_id})
     request_uuid = await _start_download(request, record.id, kind, name, url, repo_id)
     return {
@@ -198,7 +252,7 @@ async def create_download_task(
     }
 
 
-@router.delete("/api/tasks/{task_id}")
+@router.delete("/api/tasks/{task_id}", response_model=TaskMutationResult)
 async def remove_task(request: Request, task_id: str):
     """移除任务：优先移除下载任务，其次移除调度器中已结束的生图任务。"""
     task_service = request.app.state.task_service
@@ -211,7 +265,7 @@ async def remove_task(request: Request, task_id: str):
     return {"success": removed}
 
 
-@router.post("/api/tasks/clear")
+@router.post("/api/tasks/clear", response_model=TaskMutationResult)
 async def clear_completed_tasks(request: Request):
     """清除所有已结束任务（下载任务 + 生图任务）。"""
     task_service = request.app.state.task_service
@@ -224,7 +278,7 @@ async def clear_completed_tasks(request: Request):
     return {"success": True, "removed": count, "scheduler_removed": scheduler_removed}
 
 
-@router.post("/api/tasks/{task_id}/cancel")
+@router.post("/api/tasks/{task_id}/cancel", response_model=TaskMutationResult)
 async def cancel_task(request: Request, task_id: str):
     task_service = request.app.state.task_service
     websocket_service = request.app.state.websocket_service
@@ -233,10 +287,16 @@ async def cancel_task(request: Request, task_id: str):
         record = task_service.get(task_id)
         if record is not None:
             await websocket_service.broadcast({"type": "task_update", "task": record.to_dict()})
+    else:
+        cancel_pending = getattr(request.app.state.scheduler, "cancel_pending_task", None)
+        task = await cancel_pending(task_id) if cancel_pending else None
+        if task is not None:
+            await websocket_service.broadcast({"type": "task_update", "task": _scheduler_task_to_dict(task)})
+            cancelled = True
     return {"success": cancelled}
 
 
-@router.post("/api/tasks/{task_id}/retry")
+@router.post("/api/tasks/{task_id}/retry", response_model=TaskMutationResult)
 async def retry_task(request: Request, task_id: str):
     """重试失败的下载任务：按原 meta 重新创建任务。"""
     task_service = request.app.state.task_service

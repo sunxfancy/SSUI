@@ -22,7 +22,7 @@ export const WorkSpace = (props: WorkSpaceProps) => {
     const { currentWorkspace, onOpenWorkspace, onSelectWorkflow } = props
     const [ fileTree, setFileTree ] = useState<ExtendTreeNodeInfo>()
     const [ contextMenu, setContextMenu ] = useState<{ x: number; y: number; node: ExtendTreeNodeInfo } | null>(null)
-    const [ createDialog, setCreateDialog ] = useState<{ kind: 'file' | 'canvas'; parentNode: ExtendTreeNodeInfo | null } | null>(null)
+    const [ createDialog, setCreateDialog ] = useState<{ kind: 'file' | 'canvas' | 'training'; parentNode: ExtendTreeNodeInfo | null } | null>(null)
     const [ deleteDialog, setDeleteDialog ] = useState<{ node: ExtendTreeNodeInfo } | null>(null)
     const [ inputName, setInputName ] = useState('')
     const [ inputError, setInputError ] = useState<string | null>(null)
@@ -106,7 +106,7 @@ export const WorkSpace = (props: WorkSpaceProps) => {
         }
     }
 
-    const openCreateDialog = (parentNode: ExtendTreeNodeInfo | null, kind: 'file' | 'canvas') => {
+    const openCreateDialog = (parentNode: ExtendTreeNodeInfo | null, kind: 'file' | 'canvas' | 'training') => {
         setInputName('');
         setInputError(null);
         setCreateDialog({ kind, parentNode });
@@ -134,13 +134,13 @@ export const WorkSpace = (props: WorkSpaceProps) => {
             }
             const createdPath = kind === 'canvas'
                 ? await filesystemProvider.current.createCanvas(dir, name)
-                : await filesystemProvider.current.createFile(dir, name);
+                : await filesystemProvider.current.createFile(dir, kind === 'training' && !/\.loratrain$/i.test(name) ? name+'.loratrain' : name);
             if (!createdPath) {
                 setInputError(t('tree.createFailed'));
                 return;
             }
             setCreateDialog(null);
-            if (kind === 'canvas') {
+            if (kind !== 'file') {
                 props.onFileOpen(createdPath);
             }
             if (parentNode) {
@@ -222,6 +222,7 @@ export const WorkSpace = (props: WorkSpaceProps) => {
                 icon: 'media' as const,
                 onClick: () => openCreateDialog(node, 'canvas')
             });
+            items.push({label:'新建 LoRA 训练配置', icon:'learning' as const, onClick:()=>openCreateDialog(node,'training')});
             items.push({ dividerBefore: true });
         }
         items.push(
@@ -256,6 +257,7 @@ export const WorkSpace = (props: WorkSpaceProps) => {
                                 <MenuItem icon="folder-open" text={t('onw')} onClick={onOpenWorkspace} />
                                 <MenuItem icon="generate" text={t('sfpw')} onClick={onSelectWorkflow} />
                                 <MenuItem icon="document" text={t('tree.newFile')} onClick={() => openCreateDialog(null, 'file')} />
+                                <MenuItem icon="learning" text="新建 LoRA 训练配置" onClick={() => openCreateDialog(null, 'training')} />
                                 <MenuItem icon="media" text={t('tree.newCanvas')} onClick={() => openCreateDialog(null, 'canvas')} />
                             </Menu>
                         }
@@ -306,7 +308,7 @@ export const WorkSpace = (props: WorkSpaceProps) => {
             <Dialog
                 isOpen={createDialog !== null}
                 onClose={closeCreateDialog}
-                title={createDialog?.kind === 'canvas' ? t('tree.createCanvasTitle') : t('tree.createFileTitle')}
+                title={createDialog?.kind === 'training' ? '新建 LoRA 训练配置' : createDialog?.kind === 'canvas' ? t('tree.createCanvasTitle') : t('tree.createFileTitle')}
             >
                 <div style={{ padding: '20px' }}>
                     <FormGroup label={t('tree.name')} labelFor="tree-input-name">

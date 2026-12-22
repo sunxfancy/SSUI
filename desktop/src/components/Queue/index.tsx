@@ -1,22 +1,24 @@
 import { mockMode } from '../../services/GlobalState';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Card, Elevation, Button, Tag, Spinner, Icon, Dialog, Intent, NonIdealState } from '@blueprintjs/core';
-import ExecutorService from '../../services/Executor';
-import ServerService from '../../services/Server';
-import TaskService, { QueueTask } from '../../services/TaskService';
+import { QueueTask } from '../../services/TaskService';
 import { CommandInfo } from '../../providers/IInstallerProvider';
 import { useTranslation } from 'react-i18next';
+import { useRuntimeAdapters } from '../../runtime/RuntimeAdapters';
 
 interface QueueProps {
+    /** Supplied items enable local preview mode without backend polling or sockets. */
+    downloadsOnly?: boolean;
     items?: QueueTask[];
     onRemoveItem?: (id: string) => void;
     onPauseItem?: (id: string) => void;
     onResumeItem?: (id: string) => void;
 }
 
-const Queue: React.FC<QueueProps> = ({ items: initialItems }) => {
+const Queue: React.FC<QueueProps> = ({ items: initialItems, onRemoveItem, downloadsOnly }) => {
     const { t } = useTranslation();
-    const [items, setItems] = useState<QueueTask[]>(initialItems ?? []);
+    const [allItems, setItems] = useState<QueueTask[]>(initialItems ?? []);
+    const items = downloadsOnly ? allItems.filter(item => item.kind === "download") : allItems;
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [executorStatus, setExecutorStatus] = useState<CommandInfo | null>(null);
@@ -24,7 +26,8 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems }) => {
     const [isRestartDialogOpen, setIsRestartDialogOpen] = useState(false);
     const [restartType, setRestartType] = useState<'server' | 'executor' | null>(null);
     const [isRestarting, setIsRestarting] = useState(false);
-    const taskService = useRef(TaskService.getInstance());
+    const runtime = useRuntimeAdapters();
+    const taskService = useRef(runtime.tasks);
 
     const loadTasks = useCallback(async () => {
         try {
@@ -40,6 +43,12 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems }) => {
     }, []);
 
     useEffect(() => {
+        if (initialItems !== undefined) {
+            setItems(initialItems);
+            setLoading(false);
+            setError(null);
+            return;
+        }
         loadTasks();
 
         // websocket 实时更新
@@ -59,33 +68,33 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems }) => {
         const fetchStatus = async () => {
             if (mockMode) return;
             try {
-                const executorResult = await ExecutorService.getInstance().getExecutorStatus();
+                const executorResult = await runtime.executor.getExecutorStatus();
                 setExecutorStatus(executorResult);
-                const serverResult = await ServerService.getInstance().getServerStatus();
+                const serverResult = await runtime.server.getServerStatus();
                 setServerStatus(serverResult);
             } catch (err) {
                 console.error('获取服务状态时出错:', err);
             }
         };
-        fetchStatus();
-        const statusId = setInterval(fetchStatus, 30000);
+        if (!downloadsOnly) fetchStatus();
+        const statusId = downloadsOnly ? undefined : setInterval(fetchStatus, 30000);
 
         return () => {
             unsubscribe();
             clearInterval(pollId);
             clearInterval(statusId);
         };
-    }, [loadTasks]);
+    }, [loadTasks, initialItems, downloadsOnly]);
 
     const handleRestartService = async () => {
         if (!restartType) return;
         setIsRestarting(true);
         try {
             if (restartType === 'server') {
-                const newStatus = await ServerService.getInstance().restartServer();
+                const newStatus = await runtime.server.restartServer();
                 setServerStatus(newStatus);
             } else {
-                const newStatus = await ExecutorService.getInstance().restartExecutor();
+                const newStatus = await runtime.executor.restartExecutor();
                 setExecutorStatus(newStatus);
             }
         } catch (error) {
@@ -129,6 +138,11 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems }) => {
     };
 
     const handleRemove = async (id: string) => {
+        if (initialItems !== undefined) {
+            onRemoveItem?.(id);
+            setItems(prev => prev.filter(item => item.id !== id));
+            return;
+        }
         const success = await taskService.current.removeTask(id);
         if (success) {
             setItems(prev => prev.filter(item => item.id !== id));
@@ -136,13 +150,31 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems }) => {
     };
 
     const handleCancel = async (id: string) => {
+        if (initialItems !== undefined) {
+            setItems(prev => prev.map(item => item.id === id ? { ...item, status: 'cancelled' } : item));
+            return;
+        }
         const success = await taskService.current.cancelTask(id);
         if (success) {
             setItems(prev => prev.map(item => item.id === id ? { ...item, status: 'cancelled', progress: 0 } : item));
         }
     };
 
+    const handleRetry = async (id: string) => {
+        if (initialItems !== undefined) return;
+        try {
+            await taskService.current.retryTask(id);
+            await loadTasks();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : '重试下载失败');
+        }
+    };
+
     const handleClearCompleted = async () => {
+        if (initialItems !== undefined) {
+            setItems(prev => prev.filter(item => item.status !== 'completed'));
+            return;
+        }
         await taskService.current.clearCompleted();
         await loadTasks();
     };
@@ -151,20 +183,20 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems }) => {
         <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
             <div style={{ padding: '10px', borderBottom: '1px solid #e1e8ed', display: 'flex', justifyContent: 'space-between' }}>
                 <div>
-                    <h2 style={{ margin: 0 }}>{t('queue.title')}</h2>
+                    <h2 style={{ margin: 0 }}>{t(downloadsOnly ? 'acquire.tasks' : 'queue.title')}</h2>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <div>{t('queue.totalTasks', { count: items.length })}</div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        {!downloadsOnly && <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
                             <span>{t('queue.executor')}:</span>
                             {getServiceStatusIcon(executorStatus, 'executor')}
                             <span style={{ marginLeft: '10px' }}>{t('queue.server')}:</span>
                             {getServiceStatusIcon(serverStatus, 'server')}
-                        </div>
+                        </div>}
                     </div>
                 </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', padding: '8px 10px', borderBottom: '1px solid #e1e8ed' }}>
+            {!downloadsOnly && <div style={{ display: 'flex', gap: '8px', padding: '8px 10px', borderBottom: '1px solid #e1e8ed' }}>
                 <Button
                     text={t('queue.clearCompleted')}
                     icon="trash"
@@ -172,7 +204,7 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems }) => {
                     onClick={handleClearCompleted}
                     disabled={items.length === 0}
                 />
-            </div>
+            </div>}
 
             <Dialog
                 isOpen={isRestartDialogOpen}
@@ -211,12 +243,15 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems }) => {
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <div>
                                     <h3 style={{ margin: '0 0 5px 0' }}>{item.name}</h3>
+                                    {typeof item.meta?.host === 'string' && <small style={{overflowWrap: 'anywhere'}}>
+                                        {item.meta.host} · {String(item.meta.file ?? '')}
+                                    </small>}
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                         <Tag intent={getStatusColor(item.status) as any}>
                                             {getStatusText(item.status)}
                                         </Tag>
                                         <span style={{ fontSize: '0.9em', color: '#666' }}>
-                                            {t(`queue.kind.${item.kind}`)}
+                                            {t(`queue.kind.${item.kind}`)}{item.meta?.kind === 'modelscope' ? ' · ModelScope' : ''}
                                         </span>
                                         <span style={{ fontSize: '0.9em', color: '#666' }}>
                                             {new Date(item.createdAt * 1000).toLocaleString()}
@@ -224,6 +259,11 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems }) => {
                                     </div>
                                 </div>
                                 <div style={{ display: 'flex', gap: '5px' }}>
+                                    {initialItems === undefined && item.kind === 'download' &&
+                                        (item.status === 'failed' || item.status === 'cancelled') && (
+                                        <Button small icon="repeat" variant="minimal"
+                                            title="重试下载" onClick={() => handleRetry(item.id)} />
+                                    )}
                                     {(item.status === 'waiting' || item.status === 'processing') && (
                                         <Button
                                             small

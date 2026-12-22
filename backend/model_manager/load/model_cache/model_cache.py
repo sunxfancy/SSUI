@@ -96,6 +96,8 @@ class ModelCache:
         storage_device: torch.device | str = "cpu",
         log_memory_usage: bool = False,
         logger: Optional[Logger] = None,
+        model_transform: Optional[Callable] = None,
+        offload_on_unlock: bool = False,
     ):
         """Initialize the model RAM cache.
 
@@ -116,6 +118,8 @@ class ModelCache:
             behaviour.
         :param logger: InvokeAILogger to use (otherwise creates one)
         """
+        self._model_transform = model_transform
+        self._offload_on_unlock = offload_on_unlock
         self._enable_partial_loading = enable_partial_loading
         self._keep_ram_copy_of_weights = keep_ram_copy_of_weights
         self._execution_device_working_mem_gb = execution_device_working_mem_gb
@@ -161,6 +165,8 @@ class ModelCache:
             # )
             return
 
+        if self._model_transform is not None:
+            model = self._model_transform(model)
         size = calc_model_size_by_data(self._logger, model)
         self.make_room(size)
 
@@ -174,16 +180,32 @@ class ModelCache:
         #   well.
         running_with_cuda = self._execution_device.type == "cuda"
 
+        backing = None
+        keep_ram_copy = self._keep_ram_copy_of_weights
+        if isinstance(model, torch.nn.Module) and running_with_cuda and self._enable_partial_loading:
+            from backend.resource_monitor import snapshot, placement
+            from backend.disk_offload import confirm_disk_offload, disk_back_model
+            resources = snapshot()
+            # The model is already resident: add its bytes back when judging host capacity.
+            resources["ram"]["available"] += size
+            mode = placement(size, resources, self._execution_device.index or 0,
+                             int(self._execution_device_working_mem_gb * GB))
+            if mode == "disk_confirmation":
+                confirm_disk_offload(key, size)
+                backing = disk_back_model(model, size)
+                keep_ram_copy = True
+
         # Wrap model.
         if isinstance(model, torch.nn.Module) and running_with_cuda and self._enable_partial_loading:
             wrapped_model = CachedModelWithPartialLoad(
-                model, self._execution_device, keep_ram_copy=self._keep_ram_copy_of_weights
+                model, self._execution_device, keep_ram_copy=keep_ram_copy
             )
         else:
             wrapped_model = CachedModelOnlyFullLoad(
-                model, self._execution_device, size, keep_ram_copy=self._keep_ram_copy_of_weights
+                model, self._execution_device, size, keep_ram_copy=keep_ram_copy
             )
 
+        wrapped_model._disk_backing = backing
         cache_record = CacheRecord(key=key, cached_model=wrapped_model)
         self._cached_models[key] = cache_record
         self._cache_stack.append(key)
@@ -228,7 +250,7 @@ class ModelCache:
         return cache_entry
 
     @synchronized
-    def lock(self, cache_entry: CacheRecord, working_mem_bytes: Optional[int]) -> None:
+    def lock(self, cache_entry: CacheRecord, working_mem_bytes: Optional[int], *, host_only: bool = False) -> None:
         """Lock a model for use and move it into VRAM."""
         if cache_entry.key not in self._cached_models:
             # self._logger.info(
@@ -239,6 +261,8 @@ class ModelCache:
             # )
             pass
         # cache_entry = self._cached_models[key]
+        if cache_entry.streaming or (host_only and cache_entry.is_locked):
+            raise RuntimeError("Layer streaming requires exclusive access to the model")
         cache_entry.lock()
 
         # self._logger.debug(
@@ -247,9 +271,14 @@ class ModelCache:
 
         if self._execution_device.type == "cpu":
             # Models don't need to be loaded into VRAM if we're running on CPU.
+            cache_entry.streaming = host_only
             return
 
         try:
+            if host_only:
+                self._move_model_to_ram(cache_entry, cache_entry.cached_model.cur_vram_bytes())
+                cache_entry.streaming = True
+                return
             self._load_locked_model(cache_entry, working_mem_bytes)
             # self._logger.debug(
             #     f"Finished locking model {cache_entry.key} (Type: {cache_entry.cached_model.model.__class__.__name__})"
@@ -279,6 +308,9 @@ class ModelCache:
             pass
         # cache_entry = self._cached_models[key]
         cache_entry.unlock()
+        cache_entry.streaming = False
+        if self._offload_on_unlock and not cache_entry.is_locked:
+            self._move_model_to_ram(cache_entry, cache_entry.cached_model.cur_vram_bytes())
         # self._logger.debug(
         #     f"Unlocked model {cache_entry.key} (Type: {cache_entry.cached_model.model.__class__.__name__})"
         # )

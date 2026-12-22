@@ -1,3 +1,4 @@
+from ..device_utils import device_memory, empty_device_cache, GIB
 import torch, warnings, glob, os
 import numpy as np
 from PIL import Image
@@ -37,7 +38,15 @@ class BasePipeline(torch.nn.Module):
             self.device = device
         if dtype is not None:
             self.torch_dtype = dtype
-        super().to(*args, **kwargs)
+        from backend.runtime_offload import finalize_pipeline, is_managed
+        finalize_pipeline(self)
+        if any(is_managed(m) for m in self.children()):
+            for child in self.children():
+                if not is_managed(child):
+                    child.to(*args, **kwargs)
+            self.vram_management_enabled = True
+        else:
+            super().to(*args, **kwargs)
         return self
 
 
@@ -96,6 +105,8 @@ class BasePipeline(torch.nn.Module):
         if self.vram_management_enabled:
             # offload models
             for name, model in self.named_children():
+                if getattr(model, "_ssui_residency", None):
+                    continue
                 if name not in model_names:
                     if hasattr(model, "vram_management_enabled") and model.vram_management_enabled:
                         for module in model.modules():
@@ -103,9 +114,11 @@ class BasePipeline(torch.nn.Module):
                                 module.offload()
                     else:
                         model.cpu()
-            torch.cuda.empty_cache()
+            empty_device_cache(self.device)
             # onload models
             for name, model in self.named_children():
+                if getattr(model, "_ssui_residency", None):
+                    continue
                 if name in model_names:
                     if hasattr(model, "vram_management_enabled") and model.vram_management_enabled:
                         for module in model.modules():
@@ -117,6 +130,7 @@ class BasePipeline(torch.nn.Module):
 
     def generate_noise(self, shape, seed=None, rand_device="cpu", rand_torch_dtype=torch.float32, device=None, torch_dtype=None):
         # Initialize Gaussian noise
+        rand_device = "cpu" if torch.device(rand_device).type == "mps" else rand_device
         generator = None if seed is None else torch.Generator(rand_device).manual_seed(seed)
         noise = torch.randn(shape, generator=generator, device=rand_device, dtype=rand_torch_dtype)
         noise = noise.to(dtype=torch_dtype or self.torch_dtype, device=device or self.device)
@@ -129,7 +143,7 @@ class BasePipeline(torch.nn.Module):
         
         
     def get_vram(self):
-        return torch.cuda.mem_get_info(self.device)[1] / (1024 ** 3)
+        return device_memory(self.device)[0] / GIB
     
     
     def freeze_except(self, model_names):

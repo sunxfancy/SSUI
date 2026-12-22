@@ -1,4 +1,5 @@
 import torch
+from ..device_utils import empty_device_cache
 import numpy as np
 from PIL import Image
 from torchvision.transforms import GaussianBlur
@@ -101,6 +102,8 @@ class BasePipeline(torch.nn.Module):
             if model_name not in loadmodel_names:
                 model = getattr(self, model_name)
                 if model is not None:
+                    if getattr(model, "_ssui_residency", None):
+                        continue
                     if hasattr(model, "vram_management_enabled") and model.vram_management_enabled:
                         for module in model.modules():
                             if hasattr(module, "offload"):
@@ -111,6 +114,8 @@ class BasePipeline(torch.nn.Module):
         for model_name in loadmodel_names:
             model = getattr(self, model_name)
             if model is not None:
+                if getattr(model, "_ssui_residency", None):
+                    continue
                 if hasattr(model, "vram_management_enabled") and model.vram_management_enabled:
                     for module in model.modules():
                         if hasattr(module, "onload"):
@@ -118,10 +123,12 @@ class BasePipeline(torch.nn.Module):
                 else:
                     model.to(self.device)
         # fresh the cuda cache
-        torch.cuda.empty_cache()
+        empty_device_cache(self.device)
 
     
     def generate_noise(self, shape, seed=None, device="cpu", dtype=torch.float16):
-        generator = None if seed is None else torch.Generator(device).manual_seed(seed)
-        noise = torch.randn(shape, generator=generator, device=device, dtype=dtype)
-        return noise
+        # PyTorch 2.4 has no MPS Generator. Seed noise on CPU and then transfer.
+        noise_device = "cpu" if torch.device(device).type == "mps" else device
+        generator = None if seed is None else torch.Generator(noise_device).manual_seed(seed)
+        noise = torch.randn(shape, generator=generator, device=noise_device, dtype=dtype)
+        return noise.to(device)

@@ -27,7 +27,7 @@ class MockServerTests(unittest.TestCase):
         info = self.client.get("/api/script", params=query).json()
         self.assertEqual(info["root_path"], str(self.root))
         self.assertEqual(info["functions"]["run"], {
-            "params": {"prompt": "builtins.str"}, "returns": ["ssui.base.Image", "builtins.str"],
+            "params": {"prompt": "builtins.str"}, "returns": ["ssui.base.Image", "builtins.str"], "conversation": None,
         })
         self.assertIn("Mock", self.client.post("/api/prepare", params=query).json())
         with self.client.websocket_connect("/ws") as ws:
@@ -83,6 +83,18 @@ class MockServerTests(unittest.TestCase):
         response = self.client.post("/api/tasks/download", json={"name": "sample", "repo_id": "mock/demo"})
         self.assertEqual(response.json()["type"], "start")
         self.assertEqual(self.client.get("/api/tasks").json()["items"][0]["status"], "completed")
+        self.assertFalse((self.root / "mock").exists())
+
+    def test_offline_download_routes(self):
+        self.assertEqual(self.client.get("/api/modelscope/models").json(), [])
+        self.assertEqual(self.client.post("/api/preset_models/speed-test").json(), {"items": []})
+        for kind in ("preset:auto", "modelscope"):
+            result = self.client.post("/api/tasks/download", json={
+                "kind": kind, "name": "sample", "repo_id": "mock/demo",
+            }).json()
+            tasks = self.client.get("/api/tasks").json()["items"]
+            task = next(t for t in tasks if t["id"] == result["task_id"])
+            self.assertEqual(task["status"], "completed")
         self.assertFalse((self.root / "mock").exists())
 
     def test_download_callbacks(self):

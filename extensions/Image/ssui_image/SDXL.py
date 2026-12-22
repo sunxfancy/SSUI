@@ -1,5 +1,7 @@
 from typing import Optional,List
 from pathlib import Path
+from backend.image_adapters import Reference, control_image, validate_range
+from backend.lora import checkpoints, with_loras
 import torch
 import PIL
 from backend.stable_diffusion.diffusion.conditioning_data import SDXLConditioningInfo
@@ -20,13 +22,19 @@ from .api.model import (
 )
 from ssui.base import Prompt, Image
 from ssui.annotation import param
-from ssui.controller import Select, Switch, Slider
+from ssui.controller import Random, Select, Switch, Slider
 
 
 _loader_instance = None
+_memory_loaders = {}
 
 
-def getModelLoader():
+def getModelLoader(quantization: str = "none", cpu_offload: bool = False):
+    if quantization != "none" or cpu_offload:
+        key = (quantization, cpu_offload)
+        if key not in _memory_loaders:
+            _memory_loaders[key] = ModelLoaderService(quantization=quantization, cpu_offload=cpu_offload)
+        return _memory_loaders[key]
     global _loader_instance
     if _loader_instance is None:
         _loader_instance = ModelLoaderService()
@@ -49,9 +57,12 @@ class SDXLModel:
         self.vae = vae
 
     @staticmethod
-    def load(path: str) -> "SDXLModel":
-        unet, clip, clip2, vae = load_sdxl_model(getModelLoader(), path)
-        return SDXLModel(path, unet, clip, clip2, vae)
+    def load(path: str, *, quantization: str = "none", cpu_offload: bool = False,
+             lora_path="", lora_weight=1.0) -> "SDXLModel":
+        unet, clip, clip2, vae = load_sdxl_model(getModelLoader(quantization, cpu_offload), path)
+        model = SDXLModel(path, unet, clip, clip2, vae)
+        adapters = [SDXLLora.load_one(name, scale) for name, scale in checkpoints(lora_path, lora_weight)]
+        return with_loras(model, adapters, "unet", "clip", "clip2") if adapters else model
 
 
 class SDXLCondition:
@@ -130,6 +141,10 @@ class SDXLLora:
         return sdxlLora
 
 
+class SDXLIPAdapter(Reference):
+    pass
+
+
 class SDXLControlNet:
     """SDXL ControlNet workflow node.
 
@@ -169,9 +184,11 @@ class SDXLControlNet:
         resize_mode: str = "just_resize",
         begin_step_percent: float = 0.0,
         end_step_percent: float = 1.0,
+        preprocess: str = "none",
     ) -> "SDXLControlNet":
+        validate_range(weight, begin_step_percent, end_step_percent)
+        image = control_image(image_path, preprocess)
         controlnet = load_controlnet(getModelLoader(), Path(path))
-        image = PIL.Image.open(image_path).convert("RGB")
         return SDXLControlNet(
             path=path,
             image_path=image_path,
@@ -243,6 +260,7 @@ class SDXLControlNet:
     default="euler_a",
 )
 @param("CFG", Slider(0, 15, 0.1), default=7.5)
+@param("seed", Random(), default=123454321)
 def SDXLDenoise(
     config: SSUIConfig,
     model: SDXLModel,
@@ -250,6 +268,7 @@ def SDXLDenoise(
     positive: SDXLCondition,
     negative: SDXLCondition,
     control: Optional[SDXLControlNet] = None,
+    ip_adapter: Optional[SDXLIPAdapter] = None,
 ):
     if config.is_prepare():
         return SDXLLatent(config("DenoiseToLatents"))
@@ -263,13 +282,14 @@ def SDXLDenoise(
         model=model.unet,
         positive=positive.condition_info,
         negative=negative.condition_info,
-        seed=123454321,
+        seed=config["seed"],
         width=latent.width,
         height=latent.height,
         scheduler_name=config["scheduler"],
         steps=config["steps"],
         cfg_scale=config["CFG"],
-        control=control.to_api_field() if control is not None else None,
+        ip_adapter=ip_adapter,
+        control=[c.to_api_field() for c in control] if isinstance(control, list) else (control.to_api_field() if control else None),
     )
     return SDXLLatent(config("DenoiseToLatents"), tensor)
 
@@ -289,12 +309,5 @@ def SDXLMergeLora(
     loraModel: List[SDXLLora]
 ):
     if config.is_prepare():
-        return SDXLModel(config("Add Empty Lora to SDXL"))
-
-    print("SDXLMergeLora executed")
-
-    model.unet.loras = loraModel
-    model.clip.loras = loraModel
-    model.clip2.loras = loraModel
-    
-    return model
+        return SDXLModel()
+    return with_loras(model, loraModel, "unet", "clip", "clip2")
