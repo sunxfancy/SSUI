@@ -138,7 +138,7 @@ class XLabsControlNetExtension(BaseControlNetExtension):
         guidance: torch.Tensor | None,
     ) -> ControlNetFluxOutput:
         weight = self._get_weight(timestep_index=timestep_index, total_num_timesteps=total_num_timesteps)
-        if weight < 1e-6:
+        if abs(weight) < 1e-6:
             return ControlNetFluxOutput(single_block_residuals=None, double_block_residuals=None)
 
         xlabs_output: XLabsControlNetFluxOutput = self._model(

@@ -1,10 +1,11 @@
-from typing import Optional,List
+from typing import List, Optional, Union
 from pathlib import Path
 import torch
 import PIL
 
 from ssui.config import SSUIConfig
 from .api.conditioning import BasicConditioningInfo, create_flux_conditioning
+from .control_stack import control_fields, control_vaes
 from .api.denoise import (
     ApplyRange,
     flux_decode_latents,
@@ -198,9 +199,12 @@ class FluxControlNet:
         instantx_control_mode: int = -1,
         begin_step_percent: float = 0.0,
         end_step_percent: float = 1.0,
+        preprocess: str = "none",
     ) -> "FluxControlNet":
+        from backend.control_image import control_image
+        ApplyRange(begin_step_percent=begin_step_percent, end_step_percent=end_step_percent)
+        image = control_image(image_path, preprocess)
         controlnet = load_controlnet(getModelLoader(), Path(path))
-        image = PIL.Image.open(image_path).convert("RGB")
         vae = load_vae(getModelLoader(), Path(vae_path)) if vae_path else None
         return FluxControlNet(
             path=path,
@@ -215,6 +219,12 @@ class FluxControlNet:
             begin_step_percent=begin_step_percent,
             end_step_percent=end_step_percent,
         )
+
+    @staticmethod
+    def load_many(controls: list[dict]) -> list["FluxControlNet"]:
+        if not controls:
+            raise ValueError("At least one ControlNet is required")
+        return [FluxControlNet.load(**item) for item in controls]
 
     def to_api_field(self) -> FluxControlNetField:
         if self.controlnet is None or self.image is None:
@@ -252,7 +262,7 @@ def FluxDenoise(
     latent: FluxLatent,
     positive: FluxCondition,
     negative: FluxCondition,
-    control: Optional[FluxControlNet] = None,
+    control: Optional[Union[FluxControlNet, list[FluxControlNet]]] = None,
 ):
     if config.is_prepare():
         return FluxLatent(config("DenoiseToLatents"))
@@ -283,8 +293,8 @@ def FluxDenoise(
         add_noise=config["add_noise"],
         denoising_start=config["denoising_start"],
         denoising_end=config["denoising_end"],
-        control=control.to_api_field() if control is not None else None,
-        controlnet_vae=control.vae if control is not None else None,
+        control=control_fields(control),
+        controlnet_vae=control_vaes(control),
     )
     return FluxLatent(config("DenoiseToLatents"), tensor.tensor)
 

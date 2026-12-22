@@ -36,7 +36,8 @@ function getModelLoader(type: 'sd-1' | 'sdxl', secondary_tag?: string, functionN
 
                 // 筛选出SD1可用的模型（标签中包含sd1的模型）
                 let sd1Models = allModels.filter((model: any) =>
-                    (model.base_model || '').includes(`${type}`)
+                    (model.base_model || '').includes(`${type}`) &&
+                    !(model.tags || []).includes('controlnet')
                 );
 
                 if (secondary_tag) {

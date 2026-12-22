@@ -1,8 +1,9 @@
-from typing import Optional,List
+from typing import List, Optional, Union
 from pathlib import Path
 import PIL
 from ssui.config import SSUIConfig
 from .api.conditioning import BasicConditioningInfo, create_conditioning
+from .control_stack import control_fields
 from .api.denoise import ApplyRange, ControlNet, decode_latents, denoise_image
 from .api.model import (
     ModelLoaderService,
@@ -169,9 +170,12 @@ class SD1ControlNet:
         resize_mode: str = "just_resize",
         begin_step_percent: float = 0.0,
         end_step_percent: float = 1.0,
+        preprocess: str = "none",
     ) -> "SD1ControlNet":
+        from backend.control_image import control_image
+        ApplyRange(begin_step_percent=begin_step_percent, end_step_percent=end_step_percent)
+        image = control_image(image_path, preprocess)
         controlnet = load_controlnet(getModelLoader(), Path(path))
-        image = PIL.Image.open(image_path).convert("RGB")
         return SD1ControlNet(
             path=path,
             image_path=image_path,
@@ -183,6 +187,12 @@ class SD1ControlNet:
             begin_step_percent=begin_step_percent,
             end_step_percent=end_step_percent,
         )
+
+    @staticmethod
+    def load_many(controls: list[dict]) -> list["SD1ControlNet"]:
+        if not controls:
+            raise ValueError("At least one ControlNet is required")
+        return [SD1ControlNet.load(**item) for item in controls]
 
     def to_api_field(self) -> ControlNet:
         if self.controlnet is None or self.image is None:
@@ -266,7 +276,7 @@ def SD1Denoise(
     latent: SD1Latent,
     positive: SD1Condition,
     negative: SD1Condition,
-    control: Optional[SD1ControlNet] = None,
+    control: Optional[Union[SD1ControlNet, list[SD1ControlNet]]] = None,
 ):
     if config.is_prepare():
         return SD1Latent(config("Create Empty Latent"))
@@ -286,7 +296,7 @@ def SD1Denoise(
         scheduler_name=config["scheduler"],
         steps=config["steps"],
         cfg_scale=config["CFG"],
-        control=control.to_api_field() if control is not None else None,
+        control=control_fields(control),
     )
     return SD1Latent(config("Create Empty Latent"), tensor)
 

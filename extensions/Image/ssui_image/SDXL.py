@@ -1,10 +1,11 @@
-from typing import Optional,List
+from typing import List, Optional, Union
 from pathlib import Path
 import torch
 import PIL
 from backend.stable_diffusion.diffusion.conditioning_data import SDXLConditioningInfo
 from ssui.config import SSUIConfig
 from .api.conditioning import BasicConditioningInfo, create_sdxl_conditioning
+from .control_stack import control_fields
 from .api.denoise import ApplyRange, ControlNet, decode_latents, denoise_image
 from .api.model import (
     ModelLoaderService,
@@ -20,7 +21,7 @@ from .api.model import (
 )
 from ssui.base import Prompt, Image
 from ssui.annotation import param
-from ssui.controller import Select, Switch, Slider
+from ssui.controller import Random, Select, Switch, Slider
 
 
 _loader_instance = None
@@ -175,9 +176,12 @@ class SDXLControlNet:
         resize_mode: str = "just_resize",
         begin_step_percent: float = 0.0,
         end_step_percent: float = 1.0,
+        preprocess: str = "none",
     ) -> "SDXLControlNet":
+        from backend.control_image import control_image
+        ApplyRange(begin_step_percent=begin_step_percent, end_step_percent=end_step_percent)
+        image = control_image(image_path, preprocess)
         controlnet = load_controlnet(getModelLoader(), Path(path))
-        image = PIL.Image.open(image_path).convert("RGB")
         return SDXLControlNet(
             path=path,
             image_path=image_path,
@@ -189,6 +193,12 @@ class SDXLControlNet:
             begin_step_percent=begin_step_percent,
             end_step_percent=end_step_percent,
         )
+
+    @staticmethod
+    def load_many(controls: list[dict]) -> list["SDXLControlNet"]:
+        if not controls:
+            raise ValueError("At least one ControlNet is required")
+        return [SDXLControlNet.load(**item) for item in controls]
 
     def to_api_field(self) -> ControlNet:
         if self.controlnet is None or self.image is None:
@@ -249,13 +259,14 @@ class SDXLControlNet:
     default="euler_a",
 )
 @param("CFG", Slider(0, 15, 0.1), default=7.5)
+@param("seed", Random(), default=123454321)
 def SDXLDenoise(
     config: SSUIConfig,
     model: SDXLModel,
     latent: SDXLLatent,
     positive: SDXLCondition,
     negative: SDXLCondition,
-    control: Optional[SDXLControlNet] = None,
+    control: Optional[Union[SDXLControlNet, list[SDXLControlNet]]] = None,
 ):
     if config.is_prepare():
         return SDXLLatent(config("DenoiseToLatents"))
@@ -269,13 +280,13 @@ def SDXLDenoise(
         model=model.unet,
         positive=positive.condition_info,
         negative=negative.condition_info,
-        seed=123454321,
+        seed=config["seed"],
         width=latent.width,
         height=latent.height,
         scheduler_name=config["scheduler"],
         steps=config["steps"],
         cfg_scale=config["CFG"],
-        control=control.to_api_field() if control is not None else None,
+        control=control_fields(control),
     )
     return SDXLLatent(config("DenoiseToLatents"), tensor)
 
