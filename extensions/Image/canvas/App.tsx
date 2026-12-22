@@ -217,18 +217,19 @@ class AIDrawingCanvas extends React.Component<{path: string}, AIDrawingCanvasSta
         return value;
     };
     private inputMode = new URLSearchParams(window.location.search).has('input');
-    private exportImage = () => {
+    private exportImage = (activeOnly = false) => {
+        const layers = activeOnly ? this.state.layers.filter(l=>l.id===this.state.activeLayer).map(l=>({...l, visible:true})) : this.state.layers;
         const raster = document.createElement('canvas');
         const scratch = document.createElement('canvas');
         const render = (bounds: {x:number;y:number;width:number;height:number}) => {
             raster.width=bounds.width;raster.height=bounds.height;
-            paintLayers(raster.getContext('2d')!,scratch,this.state.layers,bounds.width,bounds.height,-bounds.x,-bounds.y,1);
+            paintLayers(raster.getContext('2d')!,scratch,layers,bounds.width,bounds.height,-bounds.x,-bounds.y,1);
         };
             const settings = this.state.canvasSettings;
             let bounds = { ...this.state.targetPosition, width: settings.width, height: settings.height };
             if (settings.unbounded) {
                 const extents: {x:number;y:number}[]=[];
-                for(const layer of this.state.layers) if(layer.visible&&layer.opacity>0) for(const object of layer.objects) {
+                for(const layer of layers) if(layer.visible&&layer.opacity>0) for(const object of layer.objects) {
                     if(object.compositeOperation==='destination-out')continue;
                     if(object.type==='image') {
                         for(const x of [0,object.width??object.image?.width??0]) for(const y of [0,object.height??object.image?.height??0])
@@ -356,6 +357,11 @@ class AIDrawingCanvas extends React.Component<{path: string}, AIDrawingCanvasSta
         ];
     };
     private inputMessage = async (event: MessageEvent) => {
+        if (event.source === window.parent && event.data?.type === 'ssui-studio-export' &&
+            [window.location.origin, 'http://localhost:1420', 'http://tauri.localhost', 'tauri://localhost'].includes(event.origin)) {
+            window.parent.postMessage({type:'ssui-studio-layer', image:this.exportImage(true).image}, event.origin);
+            return;
+        }
         if (!this.inputMode || event.origin !== window.location.origin || event.source !== window.parent) return;
         try {
             if (event.data?.type === 'ssui-canvas-load') await this.loadImage(event.data.image, this.readSettings(event.data.settings));

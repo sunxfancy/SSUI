@@ -1,3 +1,5 @@
+import {Studio} from './ImageStudio'
+import type {Preset} from './studio'
 import {useEffect, useRef, useState} from 'react';
 import { connectAgent, agentObject, agentString } from 'ssui_components';
 import { desktopAgentCommands } from './services/AgentCommands';
@@ -63,7 +65,16 @@ const App = () => {
         setIsNewWorkflowDialogOpen(true)
     }
 
+    const studio = (training:boolean, file='', preset?:Preset):void => {
+        const title = training ? (file.split(/[\\/]/).pop() || 'LoRA 训练中心') : '图像生成'
+        const key = file || (training ? 'training' : preset ? 'generate-'+preset.path : 'generate')
+        tabWindowManagerRef.current?.openReactComponent(
+            <Studio key={key} file={file} preset={preset} training={training} acquire={addModel}
+                openFile={onFileOpen} generate={p=>studio(false,'',p)} />, title, key)
+    }
+
     const onFileOpen = async (filePath: string) => {
+        if (/\.loratrain$/i.test(filePath)) return studio(true,filePath)
         const rootState = GlobalStateManager.getInstance().getRootState();
         const defaultUrl = await FileOpenerProvider.constructDefaultUrl(filePath);
         const host = rootState?.host || 'localhost';
@@ -100,7 +111,7 @@ const App = () => {
             <Allotment>
                 <Allotment.Pane preferredSize={360} minSize={360} maxSize={500}>
                     <div style={{ display: 'flex', height: '100%' }}>
-                        <Navbar acquireModels={addModel} navIndex={navIndex} updateNavIndex={setNavIndex} openSettings={openSettings} />
+                        <Navbar studio={studio} acquireModels={addModel} navIndex={navIndex} updateNavIndex={setNavIndex} openSettings={openSettings} />
                         {/*<GenerateNavContent></GenerateNavContent>*/}
                         <div style={{ width: '100%', overflow: 'hidden' }}>
                             <TabPanel

@@ -1,6 +1,7 @@
 
-from ssui import workflow, Prompt, Image, Noise
-from ssui_image.SD1 import SD1Model, SD1Clip, SD1Latent, SD1Lora, SD1Denoise, SD1LatentDecode, SD1IPAdapter
+from ssui import workflow, Prompt, Image
+from ssui_image.SD1 import SD1Model, SD1Clip, SD1Latent, SD1Lora, SD1MergeLora, SD1Denoise, SD1LatentDecode
+from ssui_image.SD1 import SD1ControlNet, SD1IPAdapter
 from ssui.config import SSUIConfig
 from typing import List, Tuple
 
@@ -15,28 +16,42 @@ def txt2img(model: SD1Model, positive: Prompt, negative: Prompt) -> Image:
 
 
 @workflow
-def txt2imgWithRef(model: SD1Model, positive: Prompt, negative: Prompt, reference: Image) -> Tuple[Image, Image]:
-    positive, negative = SD1Clip(config("Prompt To Condition"), model, positive, negative)
+def txt2imgWithLora(model: SD1Model, loras: List[SD1Lora], positive: Prompt, negative: Prompt) -> Tuple[Image, Image]:
+    model_w_lora = SD1MergeLora(config("Apply Lora"), model, loras)
+    pos, neg = SD1Clip(config("Prompt To Condition"), model, positive, negative)
     latent = SD1Latent(config("Create Empty Latent"))
-    adapter = SD1IPAdapter(config("Image Reference"), reference)
-    latent = SD1Denoise(config("Denoise"), model, latent, positive, negative, adapter)
-    return SD1LatentDecode(config("Latent to Image"), latent)
+    result = SD1Denoise(config("Denoise"), model, latent, pos, neg)
+    image = SD1LatentDecode(config("Latent to Image"), model, result)
+
+    # Reuse sampling parameters (including seed) for both branches.
+    pos2, neg2 = SD1Clip(config("Prompt To Condition with Lora"), model_w_lora, positive, negative)
+    result2 = SD1Denoise(config("Denoise"), model_w_lora, latent, pos2, neg2)
+    image2 = SD1LatentDecode(config("Latent to Image with Lora"), model_w_lora, result2)
+    return image, image2
 
 
 @workflow
-def txt2imgWithLora(model: SD1Model, loras: List[SD1Lora], positive: Prompt, negative: Prompt) -> Tuple[Image, Image]:
-    model_w_lora = model
-    for lora in loras:
-        model_w_lora = SD1Lora(config("Apply Lora"), model_w_lora, lora)
+def txt2imgWithRef(model: SD1Model, positive: Prompt, negative: Prompt, reference: SD1IPAdapter) -> Tuple[Image, Image]:
+    pos, neg = SD1Clip(config("Prompt To Condition"), model, positive, negative)
+    latent = SD1Latent(config("Create Empty Latent"))
+    original = SD1Denoise(config("Denoise"), model, latent, pos, neg)
+    image = SD1LatentDecode(config("Latent to Image"), model, original)
+    guided = SD1Denoise(config("Denoise"), model, latent, pos, neg, ip_adapter=reference)
+    return image, SD1LatentDecode(config("Reference to Image"), model, guided)
+
+
+@workflow
+def txt2imgWithControlNet(model: SD1Model, control: SD1ControlNet, positive: Prompt, negative: Prompt) -> Image:
     positive, negative = SD1Clip(config("Prompt To Condition"), model, positive, negative)
     latent = SD1Latent(config("Create Empty Latent"))
-    latent = SD1Denoise(config("Denoise"), model, latent, positive, negative)
-    image = SD1LatentDecode(config("Latent to Image"), latent)
-    
-    positive2, negative2 = SD1Clip(config("Prompt To Condition with Lora"), model, positive, negative)
-    random_noise2 = Noise(config("Generate Noise with Lora"))
-    latent2 = SD1Latent(config("Noise To Latent with Lora"), random_noise2, model_w_lora)
-    latent2 = SD1Denoise(config("Denoise with Lora"), model_w_lora, latent2, positive2, negative2)
-    image2 = SD1LatentDecode(config("Latent to Image with Lora"), latent)
-    
-    return image, image2
+    latent = SD1Denoise(config("Denoise"), model, latent, positive, negative, control)
+    return SD1LatentDecode(config("Latent to Image"), model, latent)
+
+
+@workflow
+def txt2imgControlled(model: SD1Model, positive: Prompt, negative: Prompt,
+                      control: SD1ControlNet, reference: SD1IPAdapter) -> Image:
+    pos, neg = SD1Clip(config("Prompt To Condition"), model, positive, negative)
+    latent = SD1Latent(config("Create Empty Latent"))
+    result = SD1Denoise(config("Denoise"), model, latent, pos, neg, control=control, ip_adapter=reference)
+    return SD1LatentDecode(config("Latent to Image"), model, result)

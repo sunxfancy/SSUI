@@ -105,6 +105,8 @@ def _run_h3(
 
         import backend
         env = os.environ.copy()
+        if quantization == "nf4" and env.get("SSUI_H3_DEPS"):
+            env["PYTHONPATH"] = env["SSUI_H3_DEPS"] + os.pathsep + env.get("PYTHONPATH", "")
         root = os.path.dirname(os.path.dirname(backend.__file__))
         env["PYTHONPATH"] = root + os.pathsep + env.get("PYTHONPATH", "")
         proc = subprocess.Popen(

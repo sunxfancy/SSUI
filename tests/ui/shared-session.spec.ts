@@ -20,7 +20,7 @@ test('three independent views share context and settings, including edit/reset a
     expect(new URL(page.url()).searchParams.get('view')).toBe('conversation');
     await expect(page.locator('.details-empty')).toBeAttached();
     await page.getByRole('textbox', { name: '文本模型', exact: true }).fill('D:/Models/text');
-    await page.getByLabel('LoRA（可选）').fill('D:/Models/lora');
+    await page.getByLabel('LoRA 文件').fill('D:/Models/lora');
     await page.getByRole('textbox', { name: '消息', exact: true }).fill('first');
     await page.getByRole('button', { name: '发送', exact: true }).click();
     await expect(page.getByRole('article', { name: '助手，第 1 轮' })).toContainText('answer first');
@@ -29,7 +29,7 @@ test('three independent views share context and settings, including edit/reset a
     await expect(page.getByRole('button', { name: '运行 chat' })).toBeVisible();
     await expect(page.getByRole('region', { name: '会话', exact: true })).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: '文本模型', exact: true })).toHaveValue('D:/Models/text');
-    await expect(page.getByLabel('LoRA（可选）')).toHaveValue('D:/Models/lora');
+    await expect(page.getByLabel('LoRA 文件')).toHaveValue('D:/Models/lora');
     await page.getByRole('button', { name: '查看／编辑上下文' }).click();
     expect(JSON.parse(await page.getByRole('textbox', { name: '上下文', exact: true }).inputValue())).toEqual([['first', 'answer first']]);
     await page.getByRole('textbox', { name: '上下文', exact: true }).fill('invalid');

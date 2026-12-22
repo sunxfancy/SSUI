@@ -1,6 +1,111 @@
 {
   "components": {
     "schemas": {
+      "Adapter": {
+        "properties": {
+          "path": {
+            "pattern": "(?i)\\.safetensors$",
+            "title": "Path",
+            "type": "string"
+          },
+          "weight": {
+            "default": 1,
+            "maximum": 2.0,
+            "minimum": -1.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "Adapter",
+        "type": "object"
+      },
+      "AdapterMetadata": {
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "triggers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Triggers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "preview",
+          "triggers",
+          "tags",
+          "rank",
+          "steps",
+          "title",
+          "base"
+        ],
+        "title": "AdapterMetadata",
+        "type": "object"
+      },
       "Artifact": {
         "properties": {
           "artifactId": {
@@ -431,6 +536,68 @@
         "title": "Generate",
         "type": "object"
       },
+      "Guide": {
+        "properties": {
+          "begin": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Begin",
+            "type": "number"
+          },
+          "encoder": {
+            "default": "",
+            "title": "Encoder",
+            "type": "string"
+          },
+          "end": {
+            "default": 1,
+            "maximum": 1.0,
+            "title": "End",
+            "type": "number"
+          },
+          "image": {
+            "minLength": 1,
+            "title": "Image",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ControlNet",
+              "IP"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "preprocess": {
+            "default": "none",
+            "enum": [
+              "none",
+              "canny"
+            ],
+            "title": "Preprocess",
+            "type": "string"
+          },
+          "weight": {
+            "default": 0.7,
+            "maximum": 2.0,
+            "minimum": -1.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "path",
+          "image"
+        ],
+        "title": "Guide",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -444,7 +611,165 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
-      "Job": {
+      "Job-Input": {
+        "properties": {
+          "base": {
+            "pattern": "(?i)\\.safetensors$",
+            "title": "Base",
+            "type": "string"
+          },
+          "cfg": {
+            "default": 7,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Cfg",
+            "type": "number"
+          },
+          "family": {
+            "default": "SD1",
+            "enum": [
+              "SD1",
+              "SDXL"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
+          "guides": {
+            "items": {
+              "$ref": "#/components/schemas/Guide"
+            },
+            "maxItems": 8,
+            "title": "Guides",
+            "type": "array"
+          },
+          "height": {
+            "default": 512,
+            "maximum": 2048.0,
+            "minimum": 256.0,
+            "multipleOf": 64.0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/Sample"
+            },
+            "title": "Images",
+            "type": "array"
+          },
+          "interval": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Interval",
+            "type": "integer"
+          },
+          "loras": {
+            "items": {
+              "$ref": "#/components/schemas/Adapter"
+            },
+            "maxItems": 16,
+            "title": "Loras",
+            "type": "array"
+          },
+          "lr": {
+            "default": 0.0001,
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.1,
+            "title": "Lr",
+            "type": "number"
+          },
+          "mode": {
+            "default": "generate",
+            "enum": [
+              "train",
+              "generate"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "name": {
+            "default": "adapter",
+            "pattern": "^[\\w-]{1,100}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "negative": {
+            "default": "",
+            "title": "Negative",
+            "type": "string"
+          },
+          "pause_at": {
+            "default": 0,
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Pause At",
+            "type": "integer"
+          },
+          "prompt": {
+            "default": "",
+            "title": "Prompt",
+            "type": "string"
+          },
+          "rank": {
+            "default": 4,
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Rank",
+            "type": "integer"
+          },
+          "resolution": {
+            "default": 512,
+            "maximum": 1024.0,
+            "minimum": 256.0,
+            "multipleOf": 64.0,
+            "title": "Resolution",
+            "type": "integer"
+          },
+          "resume": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Resume"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seed": {
+            "default": 42,
+            "maximum": 4294967295.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "steps": {
+            "default": 12,
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Steps",
+            "type": "integer"
+          },
+          "trigger": {
+            "default": "",
+            "title": "Trigger",
+            "type": "string"
+          },
+          "width": {
+            "default": 512,
+            "maximum": 2048.0,
+            "minimum": 256.0,
+            "multipleOf": 64.0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "base"
+        ],
+        "title": "Job",
+        "type": "object"
+      },
+      "Job-Output": {
         "properties": {
           "artifacts": {
             "items": {
@@ -513,6 +838,45 @@
         "type": "object"
       },
       "JsonValue": {},
+      "Resume": {
+        "properties": {
+          "job": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Job",
+            "type": "string"
+          },
+          "step": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000.0,
+            "title": "Step",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job",
+          "step"
+        ],
+        "title": "Resume",
+        "type": "object"
+      },
+      "Sample": {
+        "properties": {
+          "caption": {
+            "default": "",
+            "title": "Caption",
+            "type": "string"
+          },
+          "image": {
+            "title": "Image",
+            "type": "string"
+          }
+        },
+        "required": [
+          "image"
+        ],
+        "title": "Sample",
+        "type": "object"
+      },
       "ScanModelsRequest": {
         "properties": {
           "scan_dir": {
@@ -827,6 +1191,45 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/adapter-info": {
+      "get": {
+        "operationId": "adapter_metadata_api_adapter_info_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdapterMetadata"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Adapter Metadata"
+      }
+    },
     "/api/agent/catalog": {
       "get": {
         "operationId": "catalog_api_agent_catalog_get",
@@ -1296,7 +1699,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Job"
+                  "$ref": "#/components/schemas/Job-Output"
                 }
               }
             },
@@ -1338,7 +1741,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Job"
+                  "$ref": "#/components/schemas/Job-Output"
                 }
               }
             },
@@ -1380,7 +1783,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Job"
+                  "$ref": "#/components/schemas/Job-Output"
                 }
               }
             },
@@ -1993,6 +2396,167 @@
           }
         },
         "summary": "Script"
+      }
+    },
+    "/api/studio/edges": {
+      "post": {
+        "operationId": "edges_api_studio_edges_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Sample"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edges"
+      }
+    },
+    "/api/studio/jobs": {
+      "post": {
+        "operationId": "start_api_studio_jobs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Job-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start"
+      }
+    },
+    "/api/studio/jobs/{key}": {
+      "get": {
+        "operationId": "status_api_studio_jobs__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Status"
+      }
+    },
+    "/api/studio/jobs/{key}/{action}": {
+      "post": {
+        "operationId": "control_api_studio_jobs__key___action__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pause",
+                "resume",
+                "cancel",
+                "suspend"
+              ],
+              "title": "Action",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Control"
       }
     },
     "/api/tasks": {

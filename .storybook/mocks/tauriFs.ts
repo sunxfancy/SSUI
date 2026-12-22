@@ -7,6 +7,10 @@ export async function readTextFile(path: string): Promise<string> {
   return '';
 }
 
+export async function readFile(path: string): Promise<Uint8Array> {
+  return new TextEncoder().encode(await readTextFile(path));
+}
+
 export async function copyFile(_source: string, _dest: string): Promise<void> {
   // Storybook mock: no-op
 }

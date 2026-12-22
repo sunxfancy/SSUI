@@ -43,6 +43,20 @@ class LoraTests(unittest.TestCase):
             apply_dit_lora(model, self.path, -0.5)
         torch.testing.assert_close(model.proj(torch.ones(1, 3)), torch.full((1, 2), -1.5))
 
+    def test_stack_preflights_all_shapes_before_merge(self):
+        model = torch.nn.Module()
+        model.proj = torch.nn.Linear(3, 2, bias=False)
+        before = model.proj.weight.detach().clone()
+        invalid = Path(self.path).with_name("bad.safetensors")
+        self.addCleanup(invalid.unlink)
+        save_file({**self.state, "proj.lora_A.default.weight": torch.ones(1, 4)}, str(invalid))
+        with patch.dict(sys.modules, self.modules), self.assertRaisesRegex(ValueError, "shape"):
+            apply_dit_lora(model, [self.path, str(invalid)], [1, -.5])
+        torch.testing.assert_close(model.proj.weight, before)
+        with patch.dict(sys.modules, self.modules):
+            apply_dit_lora(model, [self.path, self.path], [1, -.5])
+        torch.testing.assert_close(model.proj.weight, before + .5)
+
     def test_fp8_storage_merge_uses_float_arithmetic(self):
         model = torch.nn.Module()
         model.proj = torch.nn.Linear(3, 2, bias=False).to(torch.float8_e4m3fn)

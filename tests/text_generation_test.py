@@ -107,6 +107,10 @@ class TextLoRAIntegrationTest(unittest.TestCase):
             config["max_new_tokens"] = 2
             config["temperature"] = 0
             self.assertIsInstance(Generate(config, loaded, "hello"), str)
+            stacked = TextModel.load(str(base), [str(adapter)] * 2, [-.75, .25], device="cpu", local_files_only=True)
+            tokens = torch.tensor([[3, 3]])
+            torch.testing.assert_close(stacked.model(tokens).logits, loaded.model(tokens).logits)
+            del stacked
             plain = TextModel.load(str(base), device="cpu", local_files_only=True)
             self.assertFalse(any("lora_" in name for name, _ in plain.model.named_parameters()))
             zero = TextModel.load(str(base), "nonexistent-adapter", 0, device="cpu", local_files_only=True)
