@@ -5,6 +5,7 @@ import PropTypes from "prop-types";
 import ChangeLng from "../ChangeLng";
 
 export const Navbar = (props: {
+    video?: () => void,
     studio?: (training:boolean)=>void,
     acquireModels?: () => void,
     navIndex: number,
@@ -38,6 +39,7 @@ export const Navbar = (props: {
             }
             {props.acquireModels && <Button variant="minimal" icon="cloud-download"
                 title={t('acquire.title')} aria-label={t('acquire.title')} onClick={props.acquireModels} />}
+            {props.video && <Button variant="minimal" icon="video" title="视频生成" aria-label="视频生成" onClick={props.video} />}
             {props.studio && <>
                 <Button variant="minimal" icon="media" title="图像生成" aria-label="图像生成" onClick={()=>props.studio?.(false)} />
                 <Button variant="minimal" icon="learning" title="LoRA 训练中心" aria-label="LoRA 训练中心" onClick={()=>props.studio?.(true)} />

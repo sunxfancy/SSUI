@@ -115,7 +115,6 @@ const VideoPreview = forwardRef((props, ref) => {
                 <video
                     src={'/file?path=' + encodeURIComponent(video)}
                     controls
-                    muted
                     style={{
                         maxWidth: '100%',
                         height: 'auto',

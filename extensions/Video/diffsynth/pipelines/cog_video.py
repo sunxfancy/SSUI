@@ -26,13 +26,14 @@ class CogVideoPipeline(BasePipeline):
 
     def enable_vram_management(self):
         from backend.runtime_offload import finalize_pipeline
+        # Accelerate parks offloaded weights on meta. The tiler still needs a real device.
+        self.dit.computation_device = self.device
+        self.dit.computation_dtype = self.torch_dtype
         if finalize_pipeline(self):
             self.cpu_offload = True
             return
         # Keep DiT weights on the host; transfer only the current layer to MPS.
         self.enable_cpu_offload()
-        self.dit.computation_device = self.device
-        self.dit.computation_dtype = self.torch_dtype
         enable_vram_management(self.dit, module_map={
             torch.nn.Linear: AutoWrappedLinear,
             torch.nn.LayerNorm: AutoWrappedModule,
@@ -147,7 +148,7 @@ class CogVideoPipeline(BasePipeline):
                 noise_pred = noise_pred_posi
 
             # DDIM
-            latents = self.scheduler.step(noise_pred, self.scheduler.timesteps[progress_id], latents)
+            latents = self.scheduler.step(noise_pred.to(latents.device), self.scheduler.timesteps[progress_id], latents)
             
             # Update progress bar
             if progress_bar_st is not None:

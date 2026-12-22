@@ -1,3 +1,4 @@
+import os
 from backend.lora import validate_lora, apply_manager_lora
 from ssui.model_memory import ModelMemoryOptions, configure_diffsynth_manager, run_pipeline
 import torch
@@ -29,11 +30,13 @@ class HunyuanVideoModel:
         runtime = wan_runtime()
         storage_dtype = fp8_storage_dtype("none" if quantization == "int8" else quantization, runtime["torch_dtype"], device=runtime["device"])
         model_manager = ModelManager(device="cpu", torch_dtype=runtime["torch_dtype"])
-        download_models(["HunyuanVideo"])
+        local = os.getenv("SSUI_VIDEO_LOCAL")
+        if not local:
+            download_models(["HunyuanVideo"])
 
         # Stage weights on CPU; the pipeline computes on the selected accelerator.
         model_manager.load_models(
-            ["models/HunyuanVideo/transformers/mp_rank_00_model_states.pt"],
+            [os.path.join(local or "models/HunyuanVideo", "transformers/mp_rank_00_model_states.pt")],
             torch_dtype=storage_dtype,
             device="cpu",
         )
@@ -41,9 +44,9 @@ class HunyuanVideoModel:
         # Preserve CUDA checkpoint precision; MPS uses its safe runtime dtype.
         model_manager.load_models(
             [
-                "models/HunyuanVideo/text_encoder/model.safetensors",
-                "models/HunyuanVideo/text_encoder_2",
-                "models/HunyuanVideo/vae/pytorch_model.pt",
+                os.path.join(local or "models/HunyuanVideo", "text_encoder/model.safetensors"),
+                os.path.join(local or "models/HunyuanVideo", "text_encoder_2"),
+                os.path.join(local or "models/HunyuanVideo", "vae/pytorch_model.pt"),
             ],
             torch_dtype=torch.float16 if runtime["device"].startswith("cuda") else runtime["torch_dtype"],
             device="cpu",
@@ -89,18 +92,20 @@ class HunyuanImageToVideoModel:
         runtime = wan_runtime()
         storage_dtype = fp8_storage_dtype("none" if quantization == "int8" else quantization, runtime["torch_dtype"], device=runtime["device"])
         model_manager = ModelManager(device="cpu", torch_dtype=runtime["torch_dtype"])
-        download_models(["HunyuanVideoI2V"])
+        local = os.getenv("SSUI_VIDEO_LOCAL")
+        if not local:
+            download_models(["HunyuanVideoI2V"])
 
         model_manager.load_models(
-            ["models/HunyuanVideoI2V/transformers/mp_rank_00_model_states.pt"],
+            [os.path.join(local or "models/HunyuanVideoI2V", "transformers/mp_rank_00_model_states.pt")],
             torch_dtype=storage_dtype,
             device="cpu",
         )
         model_manager.load_models(
             [
-                "models/HunyuanVideoI2V/text_encoder/model.safetensors",
-                "models/HunyuanVideoI2V/text_encoder_2",
-                "models/HunyuanVideoI2V/vae/pytorch_model.pt",
+                os.path.join(local or "models/HunyuanVideoI2V", "text_encoder/model.safetensors"),
+                os.path.join(local or "models/HunyuanVideoI2V", "text_encoder_2"),
+                os.path.join(local or "models/HunyuanVideoI2V", "vae/pytorch_model.pt"),
             ],
             torch_dtype=torch.float16 if runtime["device"].startswith("cuda") else runtime["torch_dtype"],
             device="cpu",

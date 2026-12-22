@@ -56,7 +56,7 @@ def _run_h3(
     last_image: Image = None,
 ) -> Video:
     tmpdir = tempfile.mkdtemp(prefix="ssui_h3_")
-    output_dir = os.path.abspath("output")
+    output_dir = os.path.abspath(os.environ.get("SSUI_VIDEO_OUTPUT", "output"))
     os.makedirs(output_dir, exist_ok=True)
     output = os.path.join(output_dir, f"h3_{uuid.uuid4().hex}.mp4")
     try:
@@ -141,7 +141,7 @@ def _run_h3(
 @param("num_inference_steps", Slider(1, 60, 1), default=50)
 @param("height", Slider(32, 1536, 32), default=768)
 @param("width", Slider(32, 1536, 32), default=1344)
-@param("quantization", Select("none", "int8", "nf4"), default="none")
+@param("quantization", Select("none", "int8", "nf4"), default="nf4" if os.path.isfile(os.path.join(H3_NF4_MODEL_ROOT, "minimax-h3-fl2va-pruned-nf4.safetensors")) else "none")
 @param("cpu_offload", Switch(), default=True)
 def H3TextToVideo(config: SSUIConfig, prompt: Prompt) -> Video:
     """MiniMax H3 文生视频（t2va，768p + 原生音频；独立 H3 venv 运行）。"""
@@ -155,7 +155,7 @@ def H3TextToVideo(config: SSUIConfig, prompt: Prompt) -> Video:
 @param("num_inference_steps", Slider(1, 60, 1), default=50)
 @param("height", Slider(32, 1536, 32), default=768)
 @param("width", Slider(32, 1536, 32), default=1344)
-@param("quantization", Select("none", "int8", "nf4"), default="none")
+@param("quantization", Select("none", "int8", "nf4"), default="nf4" if os.path.isfile(os.path.join(H3_NF4_MODEL_ROOT, "minimax-h3-fl2va-pruned-nf4.safetensors")) else "none")
 @param("cpu_offload", Switch(), default=True)
 def H3ImageToVideo(
     config: SSUIConfig,

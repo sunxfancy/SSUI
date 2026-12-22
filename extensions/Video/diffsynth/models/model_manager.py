@@ -429,6 +429,10 @@ class ModelManager:
         
 
     def load_models(self, file_path_list, model_names=None, device=None, torch_dtype=None):
+        # The manager can be constructed before a workflow supplies its weights.
+        file_path_list = list(file_path_list)
+        if not file_path_list:
+            return
         from backend.runtime_offload import plan_load
         # Budget the complete group before loading its first component.
         plan = plan_load("视频模型组", [p for item in file_path_list for p in (item if isinstance(item, list) else [item])], self.device)

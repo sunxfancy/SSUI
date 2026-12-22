@@ -108,6 +108,7 @@ class SSLoader:
                 break
         
         if callable:
+            self.config._config = {}  # Do not retain controls from another callable.
             self.config.set_prepared()
             params = {}
             for param in param_types:

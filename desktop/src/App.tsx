@@ -1,3 +1,4 @@
+import {VideoStudio} from './VideoStudio'
 import {Studio} from './ImageStudio'
 import type {Preset} from './studio'
 import {useEffect, useRef, useState} from 'react';
@@ -111,7 +112,7 @@ const App = () => {
             <Allotment>
                 <Allotment.Pane preferredSize={360} minSize={360} maxSize={500}>
                     <div style={{ display: 'flex', height: '100%' }}>
-                        <Navbar studio={studio} acquireModels={addModel} navIndex={navIndex} updateNavIndex={setNavIndex} openSettings={openSettings} />
+                        <Navbar video={()=>tabWindowManagerRef.current?.openReactComponent(<VideoStudio />, '视频生成', 'video-studio')} studio={studio} acquireModels={addModel} navIndex={navIndex} updateNavIndex={setNavIndex} openSettings={openSettings} />
                         {/*<GenerateNavContent></GenerateNavContent>*/}
                         <div style={{ width: '100%', overflow: 'hidden' }}>
                             <TabPanel

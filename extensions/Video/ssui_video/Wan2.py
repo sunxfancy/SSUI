@@ -1,3 +1,5 @@
+import os
+from pathlib import Path
 from backend.lora import validate_lora, apply_manager_lora
 from ssui.model_memory import ModelMemoryOptions, configure_diffsynth_manager, run_pipeline
 from ._runtime import wan_runtime
@@ -37,14 +39,16 @@ class Wan2T2VModel:
         runtime = wan_runtime()
         fp8_storage_dtype(storage_mode, runtime["torch_dtype"], device=runtime["device"])
         model_manager = ModelManager(device="cpu", torch_dtype=runtime["torch_dtype"])
-        snapshot_download(WAN2_T2V_MODEL_ID, local_dir="models/" + WAN2_T2V_MODEL_ID)
-        snapshot_download(WAN2_T2V_LIGHT_MODEL_ID, local_dir="models/" + WAN2_T2V_LIGHT_MODEL_ID)
+        local = os.getenv("SSUI_VIDEO_LOCAL")
+        if not local:
+            snapshot_download(WAN2_T2V_MODEL_ID, local_dir="models/" + WAN2_T2V_MODEL_ID)
+            snapshot_download(WAN2_T2V_LIGHT_MODEL_ID, local_dir="models/" + WAN2_T2V_LIGHT_MODEL_ID)
         load_dit_with_storage_dtype(
             model_manager,
             [
-                "models/" + WAN2_T2V_MODEL_ID + "/diffusion_pytorch_model.safetensors",
-                "models/" + WAN2_T2V_LIGHT_MODEL_ID + "/models_t5_umt5-xxl-enc-bf16.pth",
-                "models/" + WAN2_T2V_LIGHT_MODEL_ID + "/Wan2.1_VAE.pth",
+                sorted(map(str, Path(local).glob("diffusion_pytorch_model-*.safetensors"))) if local else "models/" + WAN2_T2V_MODEL_ID + "/diffusion_pytorch_model.safetensors",
+                os.path.join(local, "models_t5_umt5-xxl-enc-bf16.pth") if local else "models/" + WAN2_T2V_LIGHT_MODEL_ID + "/models_t5_umt5-xxl-enc-bf16.pth",
+                os.path.join(local, "Wan2.1_VAE.pth") if local else "models/" + WAN2_T2V_LIGHT_MODEL_ID + "/Wan2.1_VAE.pth",
             ],
             quantization=storage_mode,
             torch_dtype=runtime["torch_dtype"],
@@ -69,16 +73,18 @@ class Wan2I2VModel:
         runtime = wan_runtime()
         fp8_storage_dtype(storage_mode, runtime["torch_dtype"], device=runtime["device"])
         model_manager = ModelManager(device="cpu", torch_dtype=runtime["torch_dtype"])
-        snapshot_download(WAN2_I2V_MODEL_ID, local_dir="models/" + WAN2_I2V_MODEL_ID)
-        snapshot_download(WAN2_T2V_LIGHT_MODEL_ID, local_dir="models/" + WAN2_T2V_LIGHT_MODEL_ID)
-        snapshot_download(WAN2_I2V_CLIP_MODEL_ID, local_dir="models/" + WAN2_I2V_CLIP_MODEL_ID)
+        local = os.getenv("SSUI_VIDEO_LOCAL")
+        if not local:
+            snapshot_download(WAN2_I2V_MODEL_ID, local_dir="models/" + WAN2_I2V_MODEL_ID)
+            snapshot_download(WAN2_T2V_LIGHT_MODEL_ID, local_dir="models/" + WAN2_T2V_LIGHT_MODEL_ID)
+            snapshot_download(WAN2_I2V_CLIP_MODEL_ID, local_dir="models/" + WAN2_I2V_CLIP_MODEL_ID)
         load_dit_with_storage_dtype(
             model_manager,
             [
-                "models/" + WAN2_I2V_MODEL_ID + "/diffusion_pytorch_model.safetensors",
-                "models/" + WAN2_T2V_LIGHT_MODEL_ID + "/models_t5_umt5-xxl-enc-bf16.pth",
-                "models/" + WAN2_T2V_LIGHT_MODEL_ID + "/Wan2.1_VAE.pth",
-                "models/" + WAN2_I2V_CLIP_MODEL_ID + "/models_clip_open-clip-xlm-roberta-large-vit-huge-14.pth",
+                sorted(map(str, Path(local).glob("diffusion_pytorch_model-*.safetensors"))) if local else "models/" + WAN2_I2V_MODEL_ID + "/diffusion_pytorch_model.safetensors",
+                os.path.join(local, "models_t5_umt5-xxl-enc-bf16.pth") if local else "models/" + WAN2_T2V_LIGHT_MODEL_ID + "/models_t5_umt5-xxl-enc-bf16.pth",
+                os.path.join(local, "Wan2.1_VAE.pth") if local else "models/" + WAN2_T2V_LIGHT_MODEL_ID + "/Wan2.1_VAE.pth",
+                os.path.join(local, "models_clip_open-clip-xlm-roberta-large-vit-huge-14.pth") if local else "models/" + WAN2_I2V_CLIP_MODEL_ID + "/models_clip_open-clip-xlm-roberta-large-vit-huge-14.pth",
             ],
             quantization=storage_mode,
             torch_dtype=runtime["torch_dtype"],
