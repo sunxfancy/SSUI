@@ -53,7 +53,7 @@ it('serializes independent FLUX guides and rejects an empty interval', () => {
     const Component = loader.component as any;
     const instance = new Component({ script_path: 'workflow.py' });
     const second = { ...instance.state, id: 'b', filePath: 'union', imagePath: 'b.png',
-        vaePath: 'vae', begin: .2, end: .7, weight: .4, union: 4, preprocess: 'gray' };
+        vaePath: 'vae', begin: .2, end: .7, weight: .4, unionMode: 4, preprocess: 'gray' };
     instance.state.extra = [second];
     const { function: method, params } = instance.onExecute();
     expect(method).toBe('ssui_image.Flux.FluxControlNet.load_many');
@@ -78,4 +78,22 @@ it.each(['SD35', 'Qwen'])('uses local Diffusers paths for %s without SD-specific
     expect(result.params).toMatchObject({ path: 'models/local', preprocess: 'depth' });
     expect(result.params).not.toHaveProperty('control_mode');
     expect(result.params).not.toHaveProperty('instantx_control_mode');
+});
+
+it.each(['SD1','SDXL','Flux'])('sends %s control preprocessing and step range', family => {
+    const C = getComponentsByType('ssui_image.' + family + '.' + family + 'ControlNet')[0].component as any;
+    const panel = new C({});
+    Object.assign(panel.state, { begin: 0.2, end: 0.8, preprocess: 'canny', resize: 'crop_resize', mode: 'more_control', unionMode: 2 });
+    expect(panel.onExecute().params).toMatchObject({ begin_step_percent: .2, end_step_percent: .8, preprocess: 'canny' });
+    expect(panel.onExecute().params).toMatchObject({ resize_mode: 'crop_resize',
+        ...(family === 'Flux' ? { instantx_control_mode: 2 } : { control_mode: 'more_control' }) });
+    panel.state.begin = .9;
+    expect(() => panel.onExecute()).toThrow();
+});
+
+it.each(['SD1','SDXL','Flux'])('registers %s reference inputs', family => {
+    const C = getComponentsByType('ssui_image.' + family + '.' + family + 'IPAdapter')[0].component as any;
+    const panel = new C({});
+    Object.assign(panel.state, { path: 'ip.safetensors', encoder: 'clip', weight: .4 });
+    expect(panel.onExecute().params).toMatchObject({ path: 'ip.safetensors', encoder_path: 'clip', weight: .4 });
 });

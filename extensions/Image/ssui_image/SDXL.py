@@ -1,5 +1,7 @@
 from typing import List, Optional, Union
 from pathlib import Path
+from backend.image_adapters import Reference, control_image, validate_range
+from backend.lora import checkpoints, with_loras
 import torch
 import PIL
 from backend.stable_diffusion.diffusion.conditioning_data import SDXLConditioningInfo
@@ -56,9 +58,12 @@ class SDXLModel:
         self.vae = vae
 
     @staticmethod
-    def load(path: str, *, quantization: str = "none", cpu_offload: bool = False) -> "SDXLModel":
+    def load(path: str, *, quantization: str = "none", cpu_offload: bool = False,
+             lora_path="", lora_weight=1.0) -> "SDXLModel":
         unet, clip, clip2, vae = load_sdxl_model(getModelLoader(quantization, cpu_offload), path)
-        return SDXLModel(path, unet, clip, clip2, vae)
+        model = SDXLModel(path, unet, clip, clip2, vae)
+        adapters = [SDXLLora.load_one(name, scale) for name, scale in checkpoints(lora_path, lora_weight)]
+        return with_loras(model, adapters, "unet", "clip", "clip2") if adapters else model
 
 
 class SDXLCondition:
@@ -137,6 +142,10 @@ class SDXLLora:
         return sdxlLora
 
 
+class SDXLIPAdapter(Reference):
+    pass
+
+
 class SDXLControlNet:
     """SDXL ControlNet workflow node.
 
@@ -178,8 +187,7 @@ class SDXLControlNet:
         end_step_percent: float = 1.0,
         preprocess: str = "none",
     ) -> "SDXLControlNet":
-        from backend.control_image import control_image
-        ApplyRange(begin_step_percent=begin_step_percent, end_step_percent=end_step_percent)
+        validate_range(weight, begin_step_percent, end_step_percent)
         image = control_image(image_path, preprocess)
         controlnet = load_controlnet(getModelLoader(), Path(path))
         return SDXLControlNet(
@@ -267,6 +275,7 @@ def SDXLDenoise(
     positive: SDXLCondition,
     negative: SDXLCondition,
     control: Optional[Union[SDXLControlNet, list[SDXLControlNet]]] = None,
+    ip_adapter: Optional[SDXLIPAdapter] = None,
 ):
     if config.is_prepare():
         return SDXLLatent(config("DenoiseToLatents"))
@@ -287,6 +296,7 @@ def SDXLDenoise(
         steps=config["steps"],
         cfg_scale=config["CFG"],
         control=control_fields(control),
+        ip_adapter=ip_adapter,
     )
     return SDXLLatent(config("DenoiseToLatents"), tensor)
 
@@ -306,12 +316,5 @@ def SDXLMergeLora(
     loraModel: List[SDXLLora]
 ):
     if config.is_prepare():
-        return SDXLModel(config("Add Empty Lora to SDXL"))
-
-    print("SDXLMergeLora executed")
-
-    model.unet.loras = loraModel
-    model.clip.loras = loraModel
-    model.clip2.loras = loraModel
-    
-    return model
+        return SDXLModel()
+    return with_loras(model, loraModel, "unet", "clip", "clip2")

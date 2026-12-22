@@ -1,4 +1,4 @@
-import { LoraFields, loraParams } from './LoraFields';
+import { LoraFields, loraParams, Stack, emptyStack } from './LoraFields';
 import React from 'react';
 import { Callout, Checkbox, FileInput, FormGroup, InputGroup, NumericInput, Spinner, Tag } from '@blueprintjs/core';
 import { IComponent } from '../IComponent';
@@ -61,9 +61,10 @@ class UploadLoader extends IComponent<UploadLoaderProps, { path: string; executa
 }
 
 type QwenProps = { edit?: boolean };
-class QwenModelLoader extends IComponent<QwenProps, { modelId: string; lowVram: boolean; vramLimit: number; loraPath: string; loraWeight: number }> {
-    protected persistedFields: ('modelId' | 'lowVram' | 'vramLimit' | 'loraPath' | 'loraWeight')[] = ['modelId', 'lowVram', 'vramLimit', 'loraPath', 'loraWeight'];
+class QwenModelLoader extends IComponent<QwenProps, Stack & { modelId: string; lowVram: boolean; vramLimit: number; loraPath: string; loraWeight: number }> {
+    protected persistedFields: ('extras' | 'disabled' | 'modelId' | 'lowVram' | 'vramLimit' | 'loraPath' | 'loraWeight')[] = ['extras', 'disabled', 'modelId', 'lowVram', 'vramLimit', 'loraPath', 'loraWeight'];
     state = {
+        ...emptyStack(),
         modelId: this.props.edit ? 'Qwen/Qwen-Image-Edit-2509' : 'Qwen/Qwen-Image',
         lowVram: true,
         vramLimit: 0,
@@ -73,7 +74,7 @@ class QwenModelLoader extends IComponent<QwenProps, { modelId: string; lowVram: 
     override onExecute(): Descriptor {
         return {
             function: this.props.edit ? 'ssui_video.QwenImage.QwenImageEditModel.load' : 'ssui_video.QwenImage.QwenImageModel.load',
-            params: { model_id: this.state.modelId, low_vram: this.state.lowVram, vram_limit_gib: this.state.vramLimit, ...loraParams(this.state.loraPath, this.state.loraWeight) },
+            params: { model_id: this.state.modelId, low_vram: this.state.lowVram, vram_limit_gib: this.state.vramLimit, ...loraParams(this.state.loraPath, this.state.loraWeight, '', this.state) },
         };
     }
 
@@ -81,7 +82,8 @@ class QwenModelLoader extends IComponent<QwenProps, { modelId: string; lowVram: 
         return <div className="workflow-loader">
             <div className="workflow-loader-heading"><Tag minimal icon="cube">Qwen Image</Tag><span>{this.props.edit ? '图像编辑' : '文生图'}</span></div>
             <FormGroup label="模型 ID"><InputGroup fill value={this.state.modelId} onChange={event => this.setState({ modelId: event.target.value })} /></FormGroup>
-            <LoraFields path={this.state.loraPath} weight={this.state.loraWeight}
+            <LoraFields extras={this.state.extras} disabled={this.state.disabled} onStack={stack => this.setState(stack)}
+                path={this.state.loraPath} weight={this.state.loraWeight}
                 onPath={loraPath => this.setState({ loraPath })} onWeight={loraWeight => this.setState({ loraWeight })} />
             <div className="workflow-loader-row">
                 <Checkbox checked={this.state.lowVram} label="低显存模式" onChange={event => this.setState({ lowVram: event.currentTarget.checked })} />

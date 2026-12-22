@@ -65,3 +65,7 @@ tempfile = "3"
 name = "ssui-native-test"
 path = "examples/native_test.rs"
 required-features = ["native-tests"]
+
+# Keep Tauri IPC and path initialization out of canvas iframes on Windows.
+[patch.crates-io]
+wry = { path = "../vendor/wry" }
