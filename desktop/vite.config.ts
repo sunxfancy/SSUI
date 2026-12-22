@@ -33,7 +33,7 @@ export default defineConfig(async () => ({
     proxy: {
       "/film_studio": { target: "http://127.0.0.1:7422" },
       "/api/film": { target: "http://127.0.0.1:7422" },
-      "/api": { target: "http://127.0.0.1:7422", changeOrigin: true },
+      "/api": { target: "http://127.0.0.1:7422", changeOrigin: true, ws: true },
       "/config": { target: "http://127.0.0.1:7422", changeOrigin: true },
       "/file": { target: "http://127.0.0.1:7422", changeOrigin: true },
       "/files": { target: "http://127.0.0.1:7422", changeOrigin: true },
