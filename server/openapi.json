@@ -1182,6 +1182,111 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "VideoJob": {
+        "properties": {
+          "first": {
+            "default": "",
+            "maxLength": 24000000,
+            "title": "First",
+            "type": "string"
+          },
+          "frames": {
+            "maximum": 175.0,
+            "minimum": 5.0,
+            "title": "Frames",
+            "type": "integer"
+          },
+          "height": {
+            "maximum": 1344.0,
+            "minimum": 128.0,
+            "multipleOf": 16.0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "last": {
+            "default": "",
+            "maxLength": 24000000,
+            "title": "Last",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "t",
+              "i"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "negative": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Negative",
+            "type": "string"
+          },
+          "offload": {
+            "default": true,
+            "title": "Offload",
+            "type": "boolean"
+          },
+          "prompt": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Prompt",
+            "type": "string"
+          },
+          "quantization": {
+            "default": "none",
+            "enum": [
+              "none",
+              "int8",
+              "fp8",
+              "nf4"
+            ],
+            "title": "Quantization",
+            "type": "string"
+          },
+          "seed": {
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "steps": {
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Steps",
+            "type": "integer"
+          },
+          "tiled": {
+            "default": true,
+            "title": "Tiled",
+            "type": "boolean"
+          },
+          "width": {
+            "maximum": 1344.0,
+            "minimum": 128.0,
+            "multipleOf": 16.0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "mode",
+          "prompt",
+          "width",
+          "height",
+          "frames",
+          "steps",
+          "seed"
+        ],
+        "title": "VideoJob",
+        "type": "object"
       }
     }
   },
@@ -2557,6 +2662,258 @@
           }
         },
         "summary": "Control"
+      }
+    },
+    "/api/studio/video/jobs": {
+      "get": {
+        "operationId": "history_api_studio_video_jobs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "History"
+      },
+      "post": {
+        "operationId": "generate_api_studio_video_jobs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoJob"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate"
+      }
+    },
+    "/api/studio/video/jobs/{key}": {
+      "get": {
+        "operationId": "status_api_studio_video_jobs__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Status"
+      }
+    },
+    "/api/studio/video/jobs/{key}/cancel": {
+      "post": {
+        "operationId": "cancel_api_studio_video_jobs__key__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel"
+      }
+    },
+    "/api/studio/video/jobs/{key}/video": {
+      "get": {
+        "operationId": "video_api_studio_video_jobs__key__video_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "download",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Download",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Video"
+      }
+    },
+    "/api/studio/video/models": {
+      "get": {
+        "operationId": "catalog_api_studio_video_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Catalog"
+      }
+    },
+    "/api/studio/video/models/{key}/{action}": {
+      "post": {
+        "operationId": "manage_api_studio_video_models__key___action__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "download",
+                "pause",
+                "verify"
+              ],
+              "title": "Action",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "default": "global",
+              "enum": [
+                "global",
+                "cn"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Manage"
       }
     },
     "/api/tasks": {
