@@ -1,10 +1,11 @@
-from typing import Optional,List
+from typing import List, Optional, Union
 from pathlib import Path
 from backend.image_adapters import Reference, control_image, validate_range
 from backend.lora import checkpoints, with_loras
 import PIL
 from ssui.config import SSUIConfig
 from .api.conditioning import BasicConditioningInfo, create_conditioning
+from .control_stack import control_fields
 from .api.denoise import ApplyRange, ControlNet, decode_latents, denoise_image
 from .api.model import (
     ModelLoaderService,
@@ -195,6 +196,12 @@ class SD1ControlNet:
             end_step_percent=end_step_percent,
         )
 
+    @staticmethod
+    def load_many(controls: list[dict]) -> list["SD1ControlNet"]:
+        if not controls:
+            raise ValueError("At least one ControlNet is required")
+        return [SD1ControlNet.load(**item) for item in controls]
+
     def to_api_field(self) -> ControlNet:
         if self.controlnet is None or self.image is None:
             raise ValueError(
@@ -271,7 +278,7 @@ def SD1Denoise(
     latent: SD1Latent,
     positive: SD1Condition,
     negative: SD1Condition,
-    control: Optional[SD1ControlNet] = None,
+    control: Optional[Union[SD1ControlNet, list[SD1ControlNet]]] = None,
     ip_adapter: Optional[SD1IPAdapter] = None,
 ):
     if config.is_prepare():
@@ -292,8 +299,8 @@ def SD1Denoise(
         scheduler_name=config["scheduler"],
         steps=config["steps"],
         cfg_scale=config["CFG"],
+        control=control_fields(control),
         ip_adapter=ip_adapter,
-        control=[c.to_api_field() for c in control] if isinstance(control, list) else (control.to_api_field() if control else None),
     )
     return SD1Latent(config("Create Empty Latent"), tensor)
 

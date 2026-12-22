@@ -118,6 +118,7 @@ def Wan2TextToVideo(
         else:
             pipe.enable_vram_management(num_persistent_param_in_dit=0)
     video = run_pipeline(pipe,
+        **getattr(base_model, "film_controls", {}),
         prompt=prompt.text,
         negative_prompt=negative_prompt.text,
         height=config["height"],

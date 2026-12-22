@@ -4,24 +4,13 @@ from dataclasses import dataclass
 import math
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image
+from backend.control_image import control_image
 
 
 def validate_range(weight, begin, end):
     if not math.isfinite(weight) or not -1 <= weight <= 2 or not 0 <= begin < end <= 1:
         raise ValueError("Expected weight in [-1, 2] and 0 <= start < end <= 1")
-
-
-def control_image(path, preprocess="none"):
-    with Image.open(path) as source:
-        image = ImageOps.exif_transpose(source).convert("RGB")
-    if preprocess == "canny":
-        import cv2
-        import numpy as np
-        return Image.fromarray(cv2.Canny(np.asarray(image.convert("L")), 100, 200)).convert("RGB")
-    if preprocess != "none":
-        raise ValueError("Unsupported ControlNet preprocessor")
-    return image
 
 
 @dataclass

@@ -19,10 +19,14 @@ const packDirs = [
 
 // 要打包的JS输出目录（忽略gitignore规则）
 const packDirsJsOutput = [
+  'frontend/film_studio/dist',
   'frontend/functional_ui/dist'
 ];
 
 const packFiles = [
+  'examples/basic/workflow-text-chat.py',
+  'examples/advance/workflow-video-local.py',
+  'examples/advance/workflow-video-wan21.py',
   'flow_compiler.py',
   'extensions/Readme.md',
   'dependencies/native_cuda.py',
