@@ -31,6 +31,10 @@ function PairPicker({ task, select }: { task: string; select: (path: string) => 
 type Field = { key: string; label: string; optional?: boolean };
 const folder: Field = { key: 'model_path', label: 'Model folder' };
 const specs: { name: string; type: string; fields: Field[]; lora?: boolean; dual?: boolean; method?: string }[] = [
+    { name: 'SD35ModelLoader', type: 'ssui_image.PipelineControl.SD35Model', fields: [folder] },
+    { name: 'QwenBaseModelLoader', type: 'ssui_image.PipelineControl.QwenBaseModel', fields: [
+        folder, { key: 'transformer_gguf', label: 'Qwen Image Transformer GGUF（可选）', optional: true },
+    ] },
     { name: 'LTXAdaptersLoader', type: 'ssui_video.LTX2.LTXAdapters', fields: [], lora: true },
     { name: 'WanVideoModelLoader', type: 'ssui_video.Wan.WanVideoModel', fields: [], lora: true, dual: false, method: 'load' },
     { name: 'Wan2T2VModelLoader', type: 'ssui_video.Wan2.Wan2T2VModel', fields: [], lora: true, dual: false, method: 'load' },

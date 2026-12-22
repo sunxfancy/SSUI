@@ -47,6 +47,39 @@ describe('ControlNetLoader', () => {
     });
 });
 
+it('serializes independent FLUX guides and rejects an empty interval', () => {
+    const loader = getComponentsByType('ssui_image.Flux.FluxControlNet')
+        .find(c => c.name === 'FluxControlNetLoader')!;
+    const Component = loader.component as any;
+    const instance = new Component({ script_path: 'workflow.py' });
+    const second = { ...instance.state, id: 'b', filePath: 'union', imagePath: 'b.png',
+        vaePath: 'vae', begin: .2, end: .7, weight: .4, unionMode: 4, preprocess: 'gray' };
+    instance.state.extra = [second];
+    const { function: method, params } = instance.onExecute();
+    expect(method).toBe('ssui_image.Flux.FluxControlNet.load_many');
+    expect(params.controls).toHaveLength(2);
+    expect(params.controls[0].instantx_control_mode).toBe(-1);
+    expect(params.controls[1]).toMatchObject({
+        path: 'union', image_path: 'b.png', vae_path: 'vae', weight: .4,
+        instantx_control_mode: 4, begin_step_percent: .2, end_step_percent: .7, preprocess: 'gray',
+    });
+    second.begin = .7;
+    expect(() => instance.onExecute()).toThrow();
+});
+
+it.each(['SD35', 'Qwen'])('uses local Diffusers paths for %s without SD-specific modes', family => {
+    const type = 'ssui_image.PipelineControl.' + family + 'ControlNet';
+    const Loader = getComponentsByType(type)[0].component as any;
+    const instance = new Loader({ script_path: 'workflow-controlnet.py' });
+    instance.state.filePath = 'models/local';
+    instance.state.preprocess = 'depth';
+    const result = instance.onExecute();
+    expect(result.function).toBe(type + '.load');
+    expect(result.params).toMatchObject({ path: 'models/local', preprocess: 'depth' });
+    expect(result.params).not.toHaveProperty('control_mode');
+    expect(result.params).not.toHaveProperty('instantx_control_mode');
+});
+
 it.each(['SD1','SDXL','Flux'])('sends %s control preprocessing and step range', family => {
     const C = getComponentsByType('ssui_image.' + family + '.' + family + 'ControlNet')[0].component as any;
     const panel = new C({});

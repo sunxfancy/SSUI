@@ -2,6 +2,37 @@ import React from 'react';
 import { PersistentComponent } from '../../UIState';
 import { registerComponent, ComponentRegister } from '../ComponentsManager';
 
+const names: Record<string, string> = {
+    none: '原图', canny: 'Canny', openpose: 'OpenPose · 身体', openpose_full: 'OpenPose · 身体、手、脸',
+    depth: 'Depth Anything V2', hed: 'HED · SoftEdge', gray: '灰度', blur: '模糊', invert: '反色',
+};
+
+function ControlPreview({ url }: { url: string }) {
+    const [src, setSrc] = React.useState('');
+    const [error, setError] = React.useState('');
+    React.useEffect(() => {
+        const controller = new AbortController();
+        let objectUrl = '';
+        fetch(url, { signal: controller.signal }).then(async response => {
+            if (!response.ok) throw new Error((await response.json()).detail);
+            const blob = await response.blob();
+            if (!controller.signal.aborted) {
+                objectUrl = URL.createObjectURL(blob);
+                setSrc(objectUrl);
+            }
+        }).catch(err => {
+            if (!controller.signal.aborted) setError(err.message || '控制图生成失败');
+        });
+        return () => {
+            controller.abort();
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+        };
+    }, [url]);
+    if (error) return <span role="alert">{error}</span>;
+    return src ? <img style={{ maxWidth: '100%' }} alt="控制图预览" src={src} />
+        : <span role="status">正在生成控制图，首次使用可能需要下载模型…</span>;
+}
+
 interface ControlNetModel {
     name: string;
     path: string;
@@ -11,17 +42,16 @@ interface ControlNetLoaderProps {
     script_path: string;
 }
 
-interface ControlNetLoaderState {
-    filePath: string;
-    imagePath: string;
-    weight: number;
-    begin: number;
-    end: number;
-    preprocess: string;
-    resize: string;
-    mode: string;
-    unionMode: number;
-    vaePath: string;
+const defaults = {
+    filePath: '', imagePath: '', weight: 1, vaePath: '',
+    begin: 0, end: 1, resize: 'just_resize', mode: 'balanced',
+    unionMode: -1, preprocess: 'none', id: 'first',
+};
+type Guide = typeof defaults;
+
+interface ControlNetLoaderState extends Guide {
+    extra: Guide[];
+    uploadError: string;
     models: ControlNetModel[];
     vaeModels: ControlNetModel[];
     loading: boolean;
@@ -39,21 +69,20 @@ interface ControlNetLoaderState {
  * @param functionName 后端 ControlNet 节点的静态 load 方法
  */
 function getControlNetLoader(
-    baseType: 'sd-1' | 'sdxl' | 'flux',
+    baseType: 'sd-1' | 'sdxl' | 'flux' | 'sd35' | 'qwen',
     withVae: boolean,
     functionName: string,
 ) {
+    const local = baseType === "sd35" || baseType === "qwen";
     return class ControlNetModelLoader extends PersistentComponent<
         ControlNetLoaderProps,
         ControlNetLoaderState
     > {
-        protected persistedFields: (keyof ControlNetLoaderState)[] = ['filePath', 'imagePath', 'weight', 'vaePath', 'begin', 'end', 'preprocess', 'resize', 'mode', 'unionMode'];
+        protected persistedFields: (keyof ControlNetLoaderState)[] = [
+            ...Object.keys(defaults) as (keyof Guide)[], 'extra',
+        ];
         state: ControlNetLoaderState = {
-            filePath: '',
-            imagePath: '',
-            weight: 1.0,
-            begin: 0, end: 1, preprocess: 'none', resize: 'just_resize', mode: 'balanced', unionMode: -1,
-            vaePath: '',
+            ...defaults, extra: [], uploadError: '',
             models: [],
             vaeModels: [],
             loading: false,
@@ -62,7 +91,7 @@ function getControlNetLoader(
 
         componentDidMount() {
             super.componentDidMount();
-            this.fetchModels();
+            if (!local) this.fetchModels();
         }
 
         async fetchModels() {
@@ -100,43 +129,43 @@ function getControlNetLoader(
             }
         }
 
-        handleImageChange = async (
-            event: React.ChangeEvent<HTMLInputElement>,
-        ) => {
-            const file = event.target.files?.[0];
-            if (!file) return;
-
-            const formData = new FormData();
-            formData.append('file', file);
-            try {
-                const response = await fetch(
-                    `/files/upload?script_path=${encodeURIComponent(this.props.script_path)}`,
-                    { method: 'POST', body: formData },
-                );
-                const data = await response.json();
-                if (data.success) {
-                    this.setState({ imagePath: data.path });
-                }
-            } catch (error) {
-                console.error('上传控制图失败:', error);
-            }
+        update = (id: string, changes: Partial<Guide>) => {
+            if (id === defaults.id) this.setState(changes as Pick<ControlNetLoaderState, keyof Guide>);
+            else this.setState(({ extra }) => ({
+                extra: extra.map(g => g.id === id ? { ...g, ...changes } : g),
+            }));
         };
 
-        onExecute() {
-            validateWindow(this.state);
-            const params: any = {
-                begin_step_percent: this.state.begin, end_step_percent: this.state.end,
-                preprocess: this.state.preprocess,
-                resize_mode: this.state.resize,
-                ...(withVae ? { instantx_control_mode: this.state.unionMode } : { control_mode: this.state.mode }),
-                path: this.state.filePath,
-                image_path: this.state.imagePath,
-                weight: this.state.weight,
-            };
-            if (withVae) {
-                params.vae_path = this.state.vaePath;
+        async upload(id: string, file: File) {
+            const data = new FormData();
+            data.append('file', file, crypto.randomUUID() + '.' + file.name.split('.').pop());
+            this.setState({ uploadError: '' });
+            try {
+                const query = new URLSearchParams({ script_path: this.props.script_path });
+                const res = await fetch('/files/upload?' + query, { method: 'POST', body: data });
+                const result = await res.json();
+                if (!res.ok || !result.success) throw new Error();
+                this.update(id, { imagePath: result.path });
+            } catch {
+                this.setState({ uploadError: '上传控制图失败，请重新选择图片' });
             }
-            return { 'function': functionName, 'params': params };
+        }
+
+        onExecute() {
+            const controls = [this.state, ...this.state.extra].map(g => {
+                validateWindow(g);
+                return {
+                    path: g.filePath, image_path: g.imagePath, weight: g.weight,
+                    begin_step_percent: g.begin, end_step_percent: g.end,
+                    resize_mode: g.resize, preprocess: g.preprocess,
+                    ...(local ? {} : withVae ? { vae_path: g.vaePath, instantx_control_mode: g.unionMode }
+                        : { control_mode: g.mode }),
+                };
+            });
+            if (baseType === "qwen") controls.forEach(c => { c.path = controls[0].path; });
+            return controls.length === 1
+                ? { function: functionName, params: controls[0] }
+                : { function: functionName + '_many', params: { controls } };
         }
 
         renderModelSelect(
@@ -163,101 +192,83 @@ function getControlNetLoader(
             );
         }
 
-        render() {
-            const { models, vaeModels, loading, error } = this.state;
-            if (loading) {
-                return <div>加载中...</div>;
-            }
-            if (error) {
-                return <div style={{ color: 'red' }}>{error}</div>;
-            }
-
-            return (
-                <div>
-                    {this.renderModelSelect(
-                        models,
-                        this.state.filePath,
-                        '选择 ControlNet 模型...',
-                        (event) =>
-                            this.setState({ filePath: event.target.value }),
-                    )}
-                    <input aria-label="ControlNet 路径" style={{ width: '100%' }}
-                        placeholder="权重文件或 Diffusers 目录" value={this.state.filePath}
-                        onChange={e => this.setState({ filePath: e.target.value })} />
-                    <label>预处理 <select value={this.state.preprocess} onChange={e => this.setState({ preprocess: e.target.value })}>
-                        <option value="none">原始控制图</option><option value="canny">Canny 边缘</option>
-                    </select></label>
-                    <label>尺寸匹配 <select value={this.state.resize} onChange={e => this.setState({resize: e.target.value})}>
-                        <option value="just_resize">缩放</option>
-                        <option value="crop_resize">居中裁剪</option>
-                        <option value="fill_resize">等比填充</option>
-                        <option value="just_resize_simple">简单缩放</option>
-                    </select></label>
-                    {withVae ? <label>InstantX 模式编号（-1 关闭）
-                        <input type="number" min={-1} step={1} value={this.state.unionMode}
-                            onChange={e => this.setState({unionMode: e.target.valueAsNumber})} /></label> :
-                        <label>控制模式 <select value={this.state.mode} onChange={e => this.setState({mode: e.target.value})}>
-                            <option value="balanced">均衡</option>
-                            <option value="more_prompt">提示词优先</option>
-                            <option value="more_control">控制图优先</option>
-                            <option value="unbalanced">仅正向控制</option>
-                        </select></label>}
-                    <WindowFields {...this.state} update={(begin,end) => this.setState({begin,end})} />
-                    {withVae &&
-                        this.renderModelSelect(
-                            vaeModels,
-                            this.state.vaePath,
-                            '选择 ControlNet VAE（可选）...',
-                            (event) =>
-                                this.setState({ vaePath: event.target.value }),
-                        )}
-                    {withVae && <input style={{width:'100%'}} placeholder="InstantX VAE 路径" value={this.state.vaePath}
-                        onChange={e => this.setState({vaePath:e.target.value})} />}
-                    <input style={{width:'100%'}} placeholder="控制图片路径" value={this.state.imagePath}
-                        onChange={e => this.setState({imagePath:e.target.value})} />
-                    <div style={{ marginBottom: '8px' }}>
-                        <input
-                            type="file"
-                            accept="image/*"
-                            onChange={this.handleImageChange}
-                            style={{ width: '100%' }}
-                        />
-                    </div>
-                    {this.state.imagePath && (
-                        <div style={{ marginBottom: '8px' }}>
-                            <img
-                                src={'/file?path=' + encodeURIComponent(this.state.imagePath)}
-                                alt="control image preview"
-                                style={{ maxWidth: '100%', height: 'auto' }}
-                            />
-                        </div>
-                    )}
-                    <div style={{ marginBottom: '8px' }}>
-                        <label>
-                            权重: {this.state.weight.toFixed(2)}
-                            <input
-                                type="range"
-                                min="0"
-                                max="2"
-                                step="0.05"
-                                value={this.state.weight}
-                                onChange={(event) =>
-                                    this.setState({
-                                        weight: parseFloat(event.target.value),
-                                    })
-                                }
-                                style={{ width: '100%' }}
-                            />
-                        </label>
-                    </div>
-                </div>
+        renderGuide(g: Guide, index: number) {
+            const change = (patch: Partial<Guide>) => this.update(g.id, patch);
+            const select = (label: string, key: 'mode' | 'resize' | 'preprocess', values: string[]) => (
+                <label>{label}
+                    <select value={g[key]} onChange={e => change({ [key]: e.target.value })}>
+                        {values.map(v => <option key={v} value={v}>{names[v] ?? v}</option>)}
+                    </select>
+                </label>
             );
+            const slider = (label: string, key: 'begin' | 'end' | 'weight') => (
+                <label>{label} {g[key].toFixed(2)}
+                    <input style={{ width: '100%' }} type="range" min={key === 'weight' ? -1 : 0}
+                        max={key === 'weight' ? 2 : 1} step={0.01} value={g[key]}
+                        onChange={e => change({ [key]: Number(e.target.value) })} />
+                </label>
+            );
+            const query = new URLSearchParams({
+                path: g.imagePath, preprocess: g.preprocess, script_path: this.props.script_path,
+            });
+            return <fieldset key={g.id} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+                <legend>ControlNet {index + 1}</legend>
+                {local ? (baseType === "qwen" && index > 0 ? <small>共用第一路 Union 模型</small> : <label>{baseType === "qwen" ? "Qwen Union 目录（各路共用）" : "SD3.5 ControlNet 目录"}
+                    <input type="text" value={g.filePath} placeholder="本地 Diffusers 目录（含 config.json）"
+                        style={{ width: '100%' }} onChange={e => change({ filePath: e.target.value })} />
+                </label>) : this.renderModelSelect(this.state.models, g.filePath, '选择控制模型',
+                    e => change({ filePath: e.target.value }))}
+                {withVae && this.renderModelSelect(this.state.vaeModels, g.vaePath,
+                    'InstantX 需要 VAE', e => change({ vaePath: e.target.value }))}
+                <input type="file" accept="image/*" style={{ width: '100%' }}
+                    onChange={e => {
+                        const file = e.target.files?.[0];
+                        if (file) void this.upload(g.id, file);
+                        e.target.value = '';
+                    }} />
+                {select('预处理 ', 'preprocess', ['none', 'canny', 'openpose', 'openpose_full', 'depth', 'hed', 'gray', 'blur', 'invert'])}
+                {g.imagePath && <ControlPreview key={query.toString()} url={'/api/controlnet/preview?' + query} />}
+                {select('缩放 ', 'resize', ['just_resize', 'crop_resize', 'fill_resize', 'just_resize_simple'])}
+                {local ? null : withVae ? <label>InstantX Union
+                    <select value={g.unionMode} onChange={e => change({ unionMode: Number(e.target.value) })}>
+                        {['默认', 'Canny', 'Tile', 'Depth', 'Blur', 'Pose', 'Gray', 'Low quality']
+                            .map((v, i) => <option key={v} value={i - 1}>{v}</option>)}
+                    </select>
+                </label> : select('控制模式 ', 'mode', ['balanced', 'more_prompt', 'more_control', 'unbalanced'])}
+                {slider('权重', 'weight')}
+                {slider('生效起点', 'begin')}
+                {slider('生效终点', 'end')}
+                {g.begin >= g.end && <strong role="alert">控制起点必须小于终点</strong>}
+                {index > 0 && <button type="button" onClick={() => this.setState(({ extra }) =>
+                    ({ extra: extra.filter(item => item.id !== g.id) }))}>移除此路</button>}
+            </fieldset>;
+        }
+
+        render() {
+            if (this.state.loading) return <div>加载中...</div>;
+            if (this.state.error) return <div role="alert">{this.state.error}</div>;
+            return <div>
+                {[this.state, ...this.state.extra].map((g, i) => this.renderGuide(g, i))}
+                {this.state.uploadError && <div role="alert">{this.state.uploadError}</div>}
+                <button type="button" onClick={() => this.setState(({ extra }) =>
+                    ({ extra: [...extra, { ...defaults, id: crypto.randomUUID() }] }))}>
+                    + 添加 ControlNet
+                </button>
+            </div>;
         }
     };
 }
 
 // Register into the component manager
 [
+    {
+        name: 'QwenControlNetLoader', type: 'ssui_image.PipelineControl.QwenControlNet', port: 'input',
+        component: getControlNetLoader('qwen', false, 'ssui_image.PipelineControl.QwenControlNet.load'),
+    } as ComponentRegister,
+    {
+        name: 'SD35ControlNetLoader', type: 'ssui_image.PipelineControl.SD35ControlNet', port: 'input',
+        component: getControlNetLoader('sd35', false, 'ssui_image.PipelineControl.SD35ControlNet.load'),
+    } as ComponentRegister,
     {
         'name': 'SD1ControlNetLoader',
         'type': 'ssui_image.SD1.SD1ControlNet',

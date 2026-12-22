@@ -1,4 +1,4 @@
-from typing import Optional,List
+from typing import List, Optional, Union
 from pathlib import Path
 from backend.image_adapters import Reference, control_image, validate_range
 from backend.lora import checkpoints, with_loras
@@ -7,6 +7,7 @@ import PIL
 
 from ssui.config import SSUIConfig
 from .api.conditioning import BasicConditioningInfo, create_flux_conditioning
+from .control_stack import control_fields, control_vaes
 from .api.denoise import (
     ApplyRange,
     flux_decode_latents,
@@ -236,6 +237,12 @@ class FluxControlNet:
             end_step_percent=end_step_percent,
         )
 
+    @staticmethod
+    def load_many(controls: list[dict]) -> list["FluxControlNet"]:
+        if not controls:
+            raise ValueError("At least one ControlNet is required")
+        return [FluxControlNet.load(**item) for item in controls]
+
     def to_api_field(self) -> FluxControlNetField:
         if self.controlnet is None or self.image is None:
             raise ValueError(
@@ -272,7 +279,7 @@ def FluxDenoise(
     latent: FluxLatent,
     positive: FluxCondition,
     negative: FluxCondition,
-    control: Optional[FluxControlNet] = None,
+    control: Optional[Union[FluxControlNet, list[FluxControlNet]]] = None,
     ip_adapter: Optional[FluxIPAdapter] = None,
 ):
     if config.is_prepare():
@@ -304,9 +311,9 @@ def FluxDenoise(
         add_noise=config["add_noise"],
         denoising_start=config["denoising_start"],
         denoising_end=config["denoising_end"],
+        control=control_fields(control),
+        controlnet_vae=control_vaes(control),
         ip_adapter=ip_adapter,
-        control=control.to_api_field() if control is not None else None,
-        controlnet_vae=control.vae if control is not None else None,
     )
     return FluxLatent(config("DenoiseToLatents"), tensor.tensor)
 

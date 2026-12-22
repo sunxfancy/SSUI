@@ -97,3 +97,23 @@ async def file(path: str):
         else:
             return FileResponse(path, headers=headers)
     return None
+
+@router.get("/api/controlnet/preview")
+def controlnet_preview(path: str, preprocess: str, script_path: str):
+    from io import BytesIO
+    from pathlib import Path
+    from fastapi.responses import Response
+    from backend.control_image import control_image
+
+    root = search_project_root(script_path)
+    source = Path(path).resolve()
+    if not root or not source.is_relative_to((Path(root) / "input").resolve()):
+        raise HTTPException(status_code=400, detail="Select a project input image")
+    try:
+        image = control_image(source, preprocess)
+        image.thumbnail((768, 768))
+        buffer = BytesIO()
+        image.save(buffer, format="PNG")
+        return Response(buffer.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

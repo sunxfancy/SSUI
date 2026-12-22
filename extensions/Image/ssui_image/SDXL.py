@@ -1,4 +1,4 @@
-from typing import Optional,List
+from typing import List, Optional, Union
 from pathlib import Path
 from backend.image_adapters import Reference, control_image, validate_range
 from backend.lora import checkpoints, with_loras
@@ -7,6 +7,7 @@ import PIL
 from backend.stable_diffusion.diffusion.conditioning_data import SDXLConditioningInfo
 from ssui.config import SSUIConfig
 from .api.conditioning import BasicConditioningInfo, create_sdxl_conditioning
+from .control_stack import control_fields
 from .api.denoise import ApplyRange, ControlNet, decode_latents, denoise_image
 from .api.model import (
     ModelLoaderService,
@@ -201,6 +202,12 @@ class SDXLControlNet:
             end_step_percent=end_step_percent,
         )
 
+    @staticmethod
+    def load_many(controls: list[dict]) -> list["SDXLControlNet"]:
+        if not controls:
+            raise ValueError("At least one ControlNet is required")
+        return [SDXLControlNet.load(**item) for item in controls]
+
     def to_api_field(self) -> ControlNet:
         if self.controlnet is None or self.image is None:
             raise ValueError(
@@ -267,7 +274,7 @@ def SDXLDenoise(
     latent: SDXLLatent,
     positive: SDXLCondition,
     negative: SDXLCondition,
-    control: Optional[SDXLControlNet] = None,
+    control: Optional[Union[SDXLControlNet, list[SDXLControlNet]]] = None,
     ip_adapter: Optional[SDXLIPAdapter] = None,
 ):
     if config.is_prepare():
@@ -288,8 +295,8 @@ def SDXLDenoise(
         scheduler_name=config["scheduler"],
         steps=config["steps"],
         cfg_scale=config["CFG"],
+        control=control_fields(control),
         ip_adapter=ip_adapter,
-        control=[c.to_api_field() for c in control] if isinstance(control, list) else (control.to_api_field() if control else None),
     )
     return SDXLLatent(config("DenoiseToLatents"), tensor)
 
