@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -7,6 +8,11 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vitejs.dev/config/
 export default defineConfig(async () => ({
   plugins: [react()],
+  resolve: {
+    alias: process.env.VITE_SSUI_MOCK === '1' ? [
+      { find: /^ssui_components$/, replacement: fileURLToPath(new URL('../frontend/ssui_components/src/index.ts', import.meta.url)) },
+    ] : [],
+  },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

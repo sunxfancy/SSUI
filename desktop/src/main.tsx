@@ -4,7 +4,7 @@ import App from "./App";
 import Install from "./Install";
 import tray_init from "./tray.js";
 import { BlueprintProvider } from "@blueprintjs/core";
-import GlobalStateManager from "./services/GlobalState";
+import GlobalStateManager, { browserMock, mockMode } from "./services/GlobalState";
 import ExecutorService from "./services/Executor";
 import ServerService from "./services/Server";
 import { connectAgent } from 'ssui_components';
@@ -58,7 +58,11 @@ class Root extends Component<{}, RootState> {
       if (rootState?.path) {
         console.log('root path:', rootState.path);
         console.log('root version:', rootState.version);
-        tray_init();
+        if (!browserMock) tray_init();
+        if (mockMode) {
+          document.title = "SSUI · Mock";
+          return;
+        }
 
         // 自动启动服务：先检查端口是否被外部进程占用
         try {

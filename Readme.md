@@ -102,6 +102,21 @@ If there are configurable parameters, those controls will be generated in the de
 
 ## Setup Development Environment
 
+### Full app development without a GPU
+
+With Node.js 20+, Yarn Classic and Python 3.12, run these commands from the repository root. Skip setup if the full development dependencies are already installed.
+
+```bash
+SSUI_CI_SKIP_INSTALL=1 yarn install --frozen-lockfile
+python -m venv .venv
+node dependencies/venv.cjs python -m pip install -r dependencies/mock-requirements.txt
+yarn dev:mock --web
+```
+
+Open [the desktop React app](http://localhost:1420/) and select `workflow-sd1.py`. Run it to see queue updates and a sample image. Enable **Mock → fail** in advanced settings to test errors. Browser mode uses `examples/basic` and emulates directory reads. For native dialogs, file management and other projects, install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) and run `yarn dev:mock` instead.
+
+Both commands start the functional UI (7420) and [Mock API](http://127.0.0.1:7422/docs). Use `yarn dev:mock:server` for the API alone and `yarn test:mock` for tests. The server reads typed workflow signatures without executing project or extension code. Inference and downloads are simulated. Local model scans use `mock://models`. Installing the 20 GB sample saves only metadata in the mock configuration. **Editor saves and uploads write real files**. Mock settings live under `resources/mock`. Use test credentials and keep the server local.
+
 ### Dependencies
 
 First, please check out the dependencies are installed on your device.

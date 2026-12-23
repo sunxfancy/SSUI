@@ -12,7 +12,6 @@ from fastapi.staticfiles import StaticFiles
 
 from server.config_service import ConfigService
 from server.extensions import ExtensionManager
-from server.model_service import ModelService
 from server.opener_service import FileOpenerManager
 from server.routes import (
     config_routes,
@@ -28,7 +27,6 @@ from server.routes import (
 from server.script_service import ScriptService
 from server.task_service import TaskService
 from server.websocket_service import WebSocketService
-from ss_executor.scheduler import TaskScheduler
 
 
 def create_app(
@@ -38,28 +36,36 @@ def create_app(
     script_service=None,
     websocket_service=None,
     task_service=None,
+    *,
+    resources_dir=None,
+    load_extension_scripts=True,
+    use_model_filesystem=True,
 ) -> FastAPI:
     """组装 FastAPI 应用。
 
     所有服务均可通过参数注入（便于测试），默认按生产路径创建。
     路由通过 ``request.app.state`` 访问服务实例。
     """
-    resources_dir = os.path.abspath(
+    resources_dir = resources_dir or os.path.abspath(
         os.path.join(os.path.dirname(__file__), "..", "resources")
     )
     settings_path = os.path.join(resources_dir, "ssui_config.json")
 
     config_service = config_service or ConfigService(settings_path)
-    scheduler = scheduler or TaskScheduler()
+    if scheduler is None:
+        from ss_executor.scheduler import TaskScheduler
+        scheduler = TaskScheduler()
     script_service = script_service or ScriptService(scheduler)
-    model_service = model_service or ModelService(resources_dir)
+    if model_service is None:
+        from server.model_service import ModelService
+        model_service = ModelService(resources_dir)
     websocket_service = websocket_service or WebSocketService()
     task_service = task_service or TaskService()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # 检测扩展
-        ExtensionManager.instance().detectExtensions(app)
+        ExtensionManager.instance().detectExtensions(app, load_scripts=load_extension_scripts)
         print("检测扩展完成")
         await scheduler.start()
         yield
@@ -73,6 +79,7 @@ def create_app(
 
     app.state.config_service = config_service
     app.state.model_service = model_service
+    app.state.use_model_filesystem = use_model_filesystem
     app.state.scheduler = scheduler
     app.state.script_service = script_service
     app.state.websocket_service = websocket_service

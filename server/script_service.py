@@ -1,17 +1,19 @@
 import ast
 import os
-import torch
-from typing import Dict, Any, get_type_hints, get_origin, get_args, Union
+from typing import TYPE_CHECKING, Dict, Any, get_type_hints, get_origin, get_args, Union
 import types
 from server.conversation import infer_conversation
 from server.models import FlowOperatorInfo, ScriptFunctionInfo
 from ss_executor import SSLoader, search_project_root
-from ss_executor.scheduler import TaskScheduler
 from ss_executor.model import Task
 from flow_compiler import compile_flow_file
 
+if TYPE_CHECKING:
+    from ss_executor.scheduler import TaskScheduler
+
+
 class ScriptService:
-    def __init__(self, scheduler: TaskScheduler):
+    def __init__(self, scheduler: "TaskScheduler"):
         self.scheduler = scheduler
     
     def get_script_functions(self, script_path: str) -> Dict[str, Any]:
@@ -169,9 +171,11 @@ class ScriptService:
         return {"operators": operators, "errors": errors}
     
     def get_torch_version(self) -> str:
+        import torch
         return torch.torch_version.__version__
     
     def get_device_info(self) -> str:
+        import torch
         if torch.cuda.is_available():
             return torch.cuda.get_device_name(0)
         else:

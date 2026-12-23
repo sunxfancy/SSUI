@@ -73,14 +73,15 @@ class ExtensionManager:
                 )
                 self.extensions[yaml_data["name"]] = extension
 
-    def detectExtensions(self, app: FastAPI):
+    def detectExtensions(self, app: FastAPI, *, load_scripts: bool = True):
         for dir in os.listdir(self.path):
             yaml_path = os.path.join(self.path, dir, "ssextension.yaml")
             if os.path.exists(yaml_path):
                 self.loadExtension(yaml_path, dir)
                         
         self.loadFileOpener()
-        self.loadPythonScripts(app)
+        if load_scripts:
+            self.loadPythonScripts(app)
         self.setFileAPIforExtension(app)
                     
     def getExtensions(self, name: str) -> Extension:
