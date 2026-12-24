@@ -27,6 +27,9 @@
     "**/get-uri/basic-ftp": "^6.2.1"
   },
   "scripts": {
+    "dev:mock": "node scripts/dev-mock.cjs",
+    "dev:mock:server": "node dependencies/venv.cjs python -m server.mock_server",
+    "test:mock": "node dependencies/venv.cjs python -m unittest tests.mock_server_test tests.flow_operator_discovery_test tests.server_test",
     "start:mcp": "node dependencies/venv.cjs python -m server.mcp_server",
     "start:agent": "node dependencies/venv.cjs python -m uvicorn server.agent_bridge:create_app --factory --host 127.0.0.1 --port 7424",
     "install:mcp": "node dependencies/venv.cjs python -m pip install -e .[mcp]",

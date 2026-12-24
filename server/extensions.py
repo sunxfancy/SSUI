@@ -63,7 +63,7 @@ class ExtensionManager:
         self.errors[directory] = str(exc)
         logger.warning("Skipping extension %s: %s", directory, exc)
 
-    def detectExtensions(self, app: FastAPI):
+    def detectExtensions(self, app: FastAPI, *, load_scripts: bool = True):
         self.errors.clear()
         self.extensions.clear()
         self.modules.clear()
@@ -75,7 +75,8 @@ class ExtensionManager:
                 except Exception as exc:
                     self._failed(directory, exc)
 
-        self.loadPythonScripts(app)
+        if load_scripts:
+            self.loadPythonScripts(app)
         self.setFileAPIforExtension(app)
         self.loadFileOpener()
 

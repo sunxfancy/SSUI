@@ -4,10 +4,11 @@ import yaml
 from pydantic import BaseModel, Field
 from ss_executor.project import search_project_root
 
-from ss_executor.sandbox import Sandbox, NoSandbox
 
 class SSLoader:
     def __init__(self, use_sandbox: bool = True):
+        from ss_executor.sandbox import Sandbox, NoSandbox
+
         self.callables = []
         self.use_sandbox = use_sandbox
         self.executor = Sandbox() if use_sandbox else NoSandbox()
