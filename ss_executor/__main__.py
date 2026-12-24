@@ -1,3 +1,4 @@
+from backend.code_trust import require_script, trusted_extension
 import asyncio
 import datetime
 import os
@@ -21,7 +22,7 @@ from backend.extension_paths import add_extension_path
 extensions_root = os.path.join(project_root, "extensions")
 for dir in os.listdir(extensions_root):
     yaml_path = os.path.join(extensions_root, dir, "ssextension.yaml")
-    if os.path.exists(yaml_path):
+    if os.path.exists(yaml_path) and trusted_extension(os.path.dirname(yaml_path)):
         add_extension_path(os.path.join(extensions_root, dir))
 
 
@@ -35,6 +36,64 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+# Public factories used by UI loaders. Never import a user-selected module.
+PARAM_FACTORIES = {
+    "ssui.base.Audio.load",
+    "ssui.base.Image.load",
+    "ssui.base.Mesh.load",
+    "ssui.base.Prompt.create",
+    "ssui_3dmodel.Pixal3D.LoadPixal3DImage",
+    "ssui_3dmodel.Pixal3D.Pixal3DModel.load",
+    "ssui_3dmodel.ShapE.ShapEModel.load",
+    "ssui_3dmodel.Trellis.TrellisModel.load",
+    "ssui_3dmodel.Trellis2.Trellis2Model.load",
+    "ssui_image.Flux.FluxControlNet.load",
+    "ssui_image.Flux.FluxControlNet.load_many",
+    "ssui_image.Flux.FluxIPAdapter.load",
+    "ssui_image.Flux.FluxLora.load_one",
+    "ssui_image.Flux.FluxModel.load",
+    "ssui_image.Flux2.Flux2KleinModel.load",
+    "ssui_image.PipelineControl.QwenBaseModel.load",
+    "ssui_image.PipelineControl.QwenControlNet.load",
+    "ssui_image.PipelineControl.QwenControlNet.load_many",
+    "ssui_image.PipelineControl.SD35ControlNet.load",
+    "ssui_image.PipelineControl.SD35ControlNet.load_many",
+    "ssui_image.PipelineControl.SD35Model.load",
+    "ssui_image.PixelArt.AgentPaintAsset.load",
+    "ssui_image.PixelArt.PixelSrcAsset.load",
+    "ssui_image.SD1.SD1ControlNet.load",
+    "ssui_image.SD1.SD1ControlNet.load_many",
+    "ssui_image.SD1.SD1IPAdapter.load",
+    "ssui_image.SD1.SD1Lora.load_one",
+    "ssui_image.SD1.SD1Model.load",
+    "ssui_image.SDXL.SDXLControlNet.load",
+    "ssui_image.SDXL.SDXLControlNet.load_many",
+    "ssui_image.SDXL.SDXLIPAdapter.load",
+    "ssui_image.SDXL.SDXLLora.load_one",
+    "ssui_image.SDXL.SDXLModel.load",
+    "ssui_image.Training.Training.load",
+    "ssui_llm.Qwen.QwenModel.load",
+    "ssui_llm.Text.TextModel.load",
+    "ssui_motion.MDM.MDMModel.load",
+    "ssui_video.AnimateDiff.AnimateDiffModel.load",
+    "ssui_video.CogVideo.CogVideoModel.load",
+    "ssui_video.CogVideo2B.CogVideo2BModel.load",
+    "ssui_video.Hunyuan.HunyuanImageToVideoModel.load",
+    "ssui_video.Hunyuan.HunyuanVideoModel.load",
+    "ssui_video.LTX2.LTXAdapters.load",
+    "ssui_video.QwenImage.QwenImageEditModel.load",
+    "ssui_video.QwenImage.QwenImageModel.load",
+    "ssui_video.Wan.WanVideoModel.load",
+    "ssui_video.Wan2.Wan2I2VModel.load",
+    "ssui_video.Wan2.Wan2T2VModel.load",
+    "ssui_video.Wan21.Wan21T2V13BModel.load_local",
+    "ssui_video.Wan21Resident.Wan21Model.load",
+    "ssui_video.Wan22.Wan22I2VA14BModel.load",
+    "ssui_video.Wan22.Wan22T2VA14BModel.load",
+    "ssui_video.Wan22.Wan22TI2VModel.load",
+}
+
+
 def convert_task_param(param):
     """Materialize nested parameter descriptors emitted by UI components."""
     if isinstance(param, list):
@@ -43,6 +102,8 @@ def convert_task_param(param):
         return param
     if "function" in param:
         name = param["function"]
+        if not isinstance(name, str) or name not in PARAM_FACTORIES:
+            raise PermissionError(f"Unsupported parameter factory: {name!r}")
         params = {
             key: convert_task_param(value)
             for key, value in param.get("params", {}).items()
@@ -249,8 +310,10 @@ class Executor:
 
     def _execute_task(self, task: Task):
         # 执行任务
-        loader = SSLoader(use_sandbox=task.use_sandbox)
-        loader.load(task.script)
+        if not task.use_sandbox:
+            raise PermissionError("Executor tasks must use RestrictedPython")
+        loader = SSLoader(use_sandbox=True)
+        loader.load(require_script(task.script))
         loader.Execute()
 
         if task.is_prepare:

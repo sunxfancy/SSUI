@@ -1,8 +1,25 @@
 import '../src/components/InternalComponents';
+import { BooleanEditor, IntegerEditor, JsonEditor, NumberEditor, StringEditor } from '../src/components/Base/ScalarComponents';
 import { getComponent, getComponentsByType } from '../src/components/ComponentsManager';
 import { getController } from '../src/controllers/IController';
 
 describe('Core Functional UI components', () => {
+    it('round trips restored parameters without dropping falsy values', () => {
+        const cases = [
+            [new BooleanEditor({}), true, false],
+            [new IntegerEditor({}), 37, 0],
+            [new NumberEditor({}), -1.5, 0],
+            [new StringEditor({}), 'hello', ''],
+            [new JsonEditor({ type: 'dict' }), { count: 0 }, null],
+        ] as const;
+        for (const [editor, first, second] of cases) {
+            editor.setState = (patch: object) => { Object.assign(editor.state, patch); };
+            for (const value of [first, second]) {
+                editor.onUpdate(value);
+                expect(editor.onExecute()).toEqual(value);
+            }
+        }
+    });
     it('registers ListContainer for typing.List', () => {
         const list = getComponent('ListContainer');
         expect(list).toBeDefined();

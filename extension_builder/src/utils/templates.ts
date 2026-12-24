@@ -2,6 +2,9 @@ import fs from 'fs-extra';
 import path from 'path';
 import YAML from 'yaml';
 
+export const extensionName = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+export const apiVersion = '1.0';
+
 interface ExtensionConfig {
   name: string;
   version: string;
@@ -15,6 +18,9 @@ export async function generateExtensionTemplate(
   projectDir: string, 
   config: ExtensionConfig
 ): Promise<void> {
+  if (!extensionName.test(config.name)) {
+    throw new Error('扩展名称必须以英文字母或数字开头，只可包含英文字母、数字、下划线和短横线');
+  }
   // 创建基本目录结构
   if (config.useWebUI) {
     await fs.ensureDir(path.join(projectDir, 'src'));
@@ -24,7 +30,10 @@ export async function generateExtensionTemplate(
   // 生成 ssextension.yaml
   const yamlConfig: any = {
     name: config.name,
-    version: config.version
+    version: config.version,
+    api_version: apiVersion,
+    server: { main: '' },
+    web_ui: { dist: '' }
   };
   
   if (config.description) {
@@ -47,10 +56,13 @@ export async function generateExtensionTemplate(
     // 创建 Python 模板文件
     const pyFileName = `${config.name.toLowerCase()}_extension.py`;
     const pyContent = `
-# ${config.name} Extension
+from fastapi import APIRouter
 
-def register_extension():
-    """注册扩展"""
+app = APIRouter()
+
+
+@app.get("/hello")
+def hello():
     return {
         "name": "${config.name}",
         "version": "${config.version}"
@@ -62,7 +74,7 @@ def register_extension():
   if (config.useWebUI) {
     yamlConfig.web_ui = {
       dist: 'dist/',
-      main: 'main.js'
+      mount: 'ui'
     };
     
     // 创建 package.json
@@ -92,7 +104,6 @@ def register_extension():
         lib: ["ES2020", "DOM", "DOM.Iterable"],
         skipLibCheck: true,
         moduleResolution: "bundler",
-        allowImportingTsExtensions: true,
         resolveJsonModule: true,
         isolatedModules: true,
         noEmit: false,
@@ -134,7 +145,11 @@ ${config.description || ''}
 
 ## 开发
 
+SSUI 插件 API ${apiVersion}。审阅代码后将扩展目录放在 SSUI 的 extensions 下，将其绝对路径加入 SSUI_TRUSTED_EXTENSIONS，重启 Server 和 Executor。
+${config.usePython ? '后端示例入口为 GET /extension/' + config.name + '/hello。' : ''}
+${config.useWebUI ? '前端模块路径为 /extension/' + config.name + '/ui/main.js。' : ''}
+
 ${config.useWebUI ? '运行 `npm install` 安装依赖。\n\n运行 `npm run build` 构建前端。\n\n' : ''}运行 \`ssext package\` 打包扩展。
 `;
   await fs.writeFile(path.join(projectDir, 'README.md'), readme);
-} 
+}

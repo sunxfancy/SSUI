@@ -1,0 +1,7 @@
+name: HelloSSUI
+version: "1.0.0"
+api_version: "1.0"
+server:
+  main: extension.py
+web_ui:
+  dist: ""

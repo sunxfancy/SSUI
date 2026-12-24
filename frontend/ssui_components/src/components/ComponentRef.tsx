@@ -52,12 +52,15 @@ export class ComponentTabRef extends IComponent<ComponentRefProps, { selected: s
     state = { selected: '' };
     protected persistedFields: 'selected'[] = ['selected'];
     private parsed_type: PythonType;
-    private tabs_ref: React.RefObject<Tabs> = React.createRef<Tabs>();
+    private selectedName() {
+        const components = getComponentsByType(this.parsed_type.type, this.props.port);
+        return components.some(c => c.name === this.state.selected) ? this.state.selected : components[0]?.name;
+    }
     private ref_array: { [key: string]: React.RefObject<ComponentRef> } = {};
 
     render() {
         let components = getComponentsByType(this.parsed_type.type, this.props.port);
-        return <Tabs ref={this.tabs_ref} selectedTabId={components.some(component => component.name === this.state.selected) ? this.state.selected : components[0]?.name}
+        return <Tabs selectedTabId={this.selectedName()}
             onChange={selected => this.setState({ selected: String(selected) })}>
             <div className={styles.refTitle}>{this.props.name}</div>
             <TabsExpander />
@@ -72,13 +75,13 @@ export class ComponentTabRef extends IComponent<ComponentRefProps, { selected: s
     }
 
     override onExecute() {
-        let selected = this.tabs_ref.current?.state.selectedTabId;
+        const selected = this.selectedName();
         if (!selected) return;
         return this.ref_array[selected]?.current?.onExecute();
     }
 
     override onUpdate(data: any): void {
-        let selected = this.tabs_ref.current?.state.selectedTabId;
+        const selected = this.selectedName();
         if (!selected) return;
         this.ref_array[selected]?.current?.onUpdate(data);
     }

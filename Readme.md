@@ -51,6 +51,10 @@ Stable Scripts provides good integration ability, which can allow you to use in 
 
 ### Developer Tools
 
+Try the [image, video and 3D workflows](examples/reference/README.md) with one input image on CPU. See [workflow exchange](doc/WorkflowBundle.md) and [local trust settings](doc/CodeTrust.md) before sharing scripts.
+
+For plugin development, start with [HelloSSUI](samples/plugins/HelloSSUI) and the [plugin API and compatibility guide](doc/PluginAPI.md).
+
 We provides a VSCode plugin to help you write Stable Scripts. You can edit the code, and run the script inside VSCode.
 
 ![VSCode Plugin](doc/images/vscode-plugin.png)

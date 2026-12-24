@@ -1,11 +1,13 @@
 from typing import Any, Dict
+from uuid import UUID
 
-from fastapi import APIRouter, Request
+from server.local_access import check_workflow_client
+from fastapi import APIRouter, Depends, Request
 
 from ss_executor.project import search_project_root
 from server.models import DynamicResult, ScriptMeta
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(check_workflow_client)])
 
 
 @router.post("/api/flow/compile")
@@ -53,6 +55,15 @@ async def execute(
     params: Dict[str, Any],
     details: Dict[str, Any],
 ):
+    # The synchronous response arrives too late to identify a queued request.
+    task_id = request.headers.get("X-SSUI-Task-Id")
+    if task_id is not None:
+        try:
+            parsed = UUID(task_id)
+            if parsed.version != 4 or str(parsed) != task_id:
+                raise ValueError
+        except ValueError:
+            return {"error": "X-SSUI-Task-Id must be a canonical UUID v4"}
     return await request.app.state.script_service.execute_script(
-        script_path, callable, params, details
+        script_path, callable, params, details, task_id=task_id
     )

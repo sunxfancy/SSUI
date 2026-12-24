@@ -1,7 +1,9 @@
+import os
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -13,6 +15,7 @@ class MockServerTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
+        self.enterContext(patch.dict(os.environ, SSUI_TRUSTED_PROJECTS=str(self.root)))
         (self.root / "ssproject.yaml").touch()
         self.client = self.enterContext(TestClient(create_mock_app(self.root / "mock")))
 

@@ -1,3 +1,5 @@
+import os
+from unittest.mock import patch
 import tempfile
 import unittest
 from pathlib import Path
@@ -53,7 +55,7 @@ def chat(prompt: str, history: Optional[List[Tuple[str, str]]] = None) -> Tuple[
     answer = "turn " + str(len(history or []) + 1) + ": " + prompt
     return answer, [*(history or []), (prompt, answer)]
 '''
-        with tempfile.TemporaryDirectory() as temp:
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, SSUI_TRUSTED_PROJECTS=temp):
             root = Path(temp)
             (root / "ssproject.yaml").write_text("ssui_version: '0.1.0'\ndependencies: []\n", encoding="utf-8")
             script = root / "chat.py"
