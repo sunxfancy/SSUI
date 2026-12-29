@@ -1,5 +1,7 @@
 import { Checkbox, FormGroup, InputGroup } from '@blueprintjs/core';
 import { IComponent } from '../IComponent';
+import { CanvasInput } from '../Image/CanvasInput';
+import { ImagePicker } from '../Image/ImagePicker';
 import { ImageUploader } from '../Image/ImageUploader';
 import { ComponentRegister, registerComponent, registerComponentVariant } from '../ComponentsManager';
 
@@ -56,6 +58,42 @@ registerComponent({ name: 'Trellis2ModelLoader', type: 'ssui_3dmodel.Trellis2.Tr
     port: 'input', component: Trellis2ModelLoader } as ComponentRegister);
 registerComponent({ name: 'TrellisModelLoader', type: 'ssui_3dmodel.Trellis.TrellisModel',
     port: 'input', component: TrellisModelLoader } as ComponentRegister);
+
+class BvhMeshCanvasInput extends CanvasInput {
+    override onExecute() {
+        return { ...super.onExecute(), function: 'ssui_3dmodel.Pixal3D.LoadPixal3DImage' };
+    }
+}
+
+export class BvhMeshImagePicker extends ImagePicker {
+    override onExecute() {
+        return { function: 'ssui_3dmodel.Pixal3D.LoadPixal3DImage', params: { path: this.state.selected_image } };
+    }
+}
+
+export class BvhMeshImageUploader extends Pixal3DImageUploader {
+    override render() {
+        return <div>
+            <strong>BVHMesh · 单图生成网格</strong>
+            <p>建议上传透明背景 PNG，保留完整主体。模型使用执行器本地缓存。</p>
+            {super.render()}
+        </div>;
+    }
+}
+
+registerComponentVariant({
+    name: 'BvhMeshCanvasInput', base: 'CanvasInput', component: BvhMeshCanvasInput,
+    matches: context => /(?:^|[\\/])workflow-bvhmesh\.py$/.test(context.script_path ?? ''),
+});
+registerComponentVariant({
+    name: 'BvhMeshImagePicker', base: 'ImagePicker', component: BvhMeshImagePicker,
+    matches: context => /(?:^|[\\/])workflow-bvhmesh\.py$/.test(context.script_path ?? ''),
+});
+
+registerComponentVariant({
+    preferred: true, name: 'BvhMeshImageUploader', base: 'ImageUploader', component: BvhMeshImageUploader,
+    matches: context => /(?:^|[\\/])workflow-bvhmesh\.py$/.test(context.script_path ?? ''),
+});
 
 // Keep foreground masks in the focused image-to-3D examples.
 registerComponentVariant({

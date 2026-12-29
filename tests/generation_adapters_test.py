@@ -23,6 +23,8 @@ class Config(dict):
 
 
 def load_adapter(relative_path, extra):
+    # Initialize the real shared runtime before replacing individual SDK modules.
+    import ssui.model_memory
     exports = {
         'torch': dict(nn=types.SimpleNamespace(Module=object), bfloat16=object()),
         'ssui.annotation': dict(param=lambda *a, **kw: lambda fn: fn),
@@ -67,15 +69,17 @@ class GenerationAdaptersTest(unittest.TestCase):
 
     def test_trellis_unwraps_image_before_preprocessing(self):
         exporter = Mock(return_value='mesh')
-        module = load_adapter('extensions/3D-Model/ssui_3dmodel/Trellis.py', {
-            'trellis.pipelines.trellis_image_to_3d': dict(TrellisImageTo3DPipeline=Mock()),
-            'trellis.utils': dict(postprocessing_utils=types.SimpleNamespace(to_glb=exporter)),
-        })
+        module = load_adapter('extensions/3D-Model/ssui_3dmodel/Trellis.py', {})
         pipeline = Mock()
         pipeline.run.return_value = {'gaussian': ['g'], 'mesh': ['m']}
         image = WrappedImage(object())
         config = Config(seed=7, preprocess_image=True, sparse_structure_steps=2,
                         sparse_structure_cfg=7.5, slat_steps=2, slat_cfg=3, export_mode='gaussian_texture')
-        result = module.GenModel(config, types.SimpleNamespace(getModel=lambda: pipeline, model=pipeline), image)
+        # GenModel imports the exporter lazily, after load_adapter has restored sys.modules.
+        utils = types.ModuleType('trellis.utils')
+        utils.postprocessing_utils = types.SimpleNamespace(to_glb=exporter)
+        with patch.dict(sys.modules, {'trellis.utils': utils}):
+            result = module.GenModel(config, types.SimpleNamespace(getModel=lambda: pipeline, model=pipeline), image)
+        exporter.assert_called_once_with('g', 'm', simplify=0.95, texture_size=1024)
         self.assertIs(pipeline.run.call_args.kwargs['image'], image._image)
-        self.assertIsNotNone(result._model)
+        self.assertEqual(result._model, 'mesh')

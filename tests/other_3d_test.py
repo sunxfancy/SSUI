@@ -99,7 +99,8 @@ class Other3DWorkflowTest(unittest.TestCase):
         config.set_prepared(False)
         controls = config('mesh')
         controls['export_mode'] = 'vertex_colors'
-        result = GenModel(controls, TrellisModel('local', pipeline), Image(PILImage.new('RGBA', (8, 8))))
+        with patch.dict(sys.modules, {'trellis.utils': None}):
+            result = GenModel(controls, TrellisModel('local', pipeline), Image(PILImage.new('RGBA', (8, 8))))
         self.assertEqual(pipeline.run.call_args.kwargs['formats'], ['mesh'])
         self.assertEqual(result._model.visual.kind, 'vertex')
         self.assertEqual(result._model.export(file_type='glb')[:4], b'glTF')
