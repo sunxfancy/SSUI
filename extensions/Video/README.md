@@ -557,3 +557,27 @@ yarn test_on model.local_generation_test.LocalGenerationTest.test_longcat
 每次生成后重新解码 MP4，验证帧数、尺寸和像素变化。result.json 的耗时包括模型加载和推理，
 不含 MP4 编码。峰值为 PyTorch CUDA 分配量，未计入主机内存和 CUDA 驱动开销。
 `SSUI_VIDEO_TEST_FRAMES` 和 `SSUI_VIDEO_TEST_STEPS` 可覆盖测试帧数和步数。
+
+### H3ReferenceToVideo（实验性）
+
+使用当前 SSUI Python，按顺序输入最多两张图和一个本地视频，至少一项。输出 24 fps 无声 MP4。
+将 SSUI_H3_REF_MODEL 指向包含 transformer_ref、vae、scheduler、processor、text_encoder 的完整 BF16 模型目录，默认 models/MiniMax-H3-Ref2VA。
+Dense 保留所有参考 token。CodecOPSD 启用 H.264 裁剪，可通过 SSUI_H3_REF_LORA 指定本地蒸馏 LoRA。两者使用 base 采样器、SDPA 和分块卸载，关闭 VLM 裁剪。
+Windows ROCm 实测使用 Torch 2.9.1、Transformers 4.57.6、Diffusers 0.39.0 和 Radeon AI PRO R9700。mapped 模式只读映射 BF16 权重，逐层传输到 GPU，需约 144 GB 磁盘空间。512×320、22 帧、12 个采样网格点、单张白鞋参考图、无 LoRA 的CLI 对照结果如下。两轮使用同一参考图和种子 42，每种配置各跑一次，文件缓存及顺序会影响计时。优化前后每种模式的 MP4 逐字节相同。
+
+| 模式 | 原始推理 | 优化后推理（含缓存准备） | 优化后进程总耗时 | 峰值分配变化 |
+| --- | ---: | ---: | ---: | ---: |
+| Dense | 1423.7 s | 122.5 s | 144.9 s | 12.6 → 21.1 GiB |
+| CodecOPSD | 1299.9 s | 120.8 s | 143.9 s | 12.5 → 20.9 GiB |
+
+大权重采用连续读取。无 LoRA 的 base 采样会按时间点预计算 AdaLN 投影，按可用显存和内存缓存 Transformer 块，未缓存的块按需读取。关闭 keep_alive 时，缓存限于单次去噪。Windows ROCm 还会检查系统显存计数器，无法读取时跳过额外显存缓存。
+
+节点默认开启 keep_alive。同一执行器会保留最近一次生成的子进程、模型、参考素材和提示词编码及去噪权重缓存，空闲 120 秒后释放。可修改种子，仍会重新采样。更换输入内容、提示词、模型、LoRA、模式、尺寸、帧数或步数会重建进程。需要立即归还显存时，请在生成前关闭该开关。上述配置下通过节点连续运行 CodecOPSD，首次 139.2 秒，同种子 40.9 秒，换种子 40.7 秒，峰值分配 20.9 GiB。
+
+Windows x64 在现有环境安装可选解码器（仅 CodecOPSD 需要）：
+
+```powershell
+.venv/Scripts/python.exe -m pip install --no-deps "https://github.com/Kiteretsu77/CodecOPSD/releases/download/v0.1.1/codecopsd_codec-0.1.0-cp310-abi3-win_amd64.whl#sha256=9f726ed61f1bed208e2574713d680a76ee59605ba8867a0411a47678e9affb33"
+```
+
+来源为 [CodecOPSD](https://github.com/Kiteretsu77/CodecOPSD/tree/2def493ed155260ed3340e5be4b9b963b2ea5efc) 的 Ref2VA 推理子集及 [Diffusers 0.43.0](https://github.com/huggingface/diffusers/tree/v0.43.0) 的 H3 模块，均适用 codecopsd_runtime/LICENSE。SSUI 修改了模块导入、裁剪开关、单设备执行和 Transformers 4.x 兼容逻辑。模型和原生解码器单独获取。
