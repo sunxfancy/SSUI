@@ -1,6 +1,6 @@
 
 import { IComponent } from "./IComponent";
-import { resolveComponent, getComponentsByType, parsePythonTyping, PythonType } from "./ComponentsManager";
+import { preferredComponent, resolveComponent, getComponentsByType, parsePythonTyping, PythonType } from "./ComponentsManager";
 import React from 'react';
 import { UIStateScope } from '../UIState';
 import { Tabs, Tab, TabsExpander, Label } from "@blueprintjs/core";
@@ -54,7 +54,7 @@ export class ComponentTabRef extends IComponent<ComponentRefProps, { selected: s
     private parsed_type: PythonType;
     private selectedName() {
         const components = getComponentsByType(this.parsed_type.type, this.props.port);
-        return components.some(c => c.name === this.state.selected) ? this.state.selected : components[0]?.name;
+        return components.some(c => c.name === this.state.selected) ? this.state.selected : preferredComponent(components, this.props)?.name;
     }
     private ref_array: { [key: string]: React.RefObject<ComponentRef> } = {};
 

@@ -221,6 +221,13 @@ def convert_task_return(result, task_script):
         path = os.path.join(output_dir, f"mesh_{uuid.uuid4().hex}.glb")
         result._model.export(path)
         artifacts = getattr(result, "artifacts", {})
+        if getattr(result, "export_obj", False):
+            import json
+            stem = os.path.splitext(path)[0]
+            result._model.export(stem + ".obj")
+            with open(stem + ".json", "w", encoding="utf-8") as report:
+                json.dump(result.quality, report, indent=2, ensure_ascii=False)
+            artifacts = {**artifacts, "OBJ": stem + ".obj", "JSON": stem + ".json"}
         preview_path = getattr(result, "preview_path", None)
         if not preview_path:
             import json
