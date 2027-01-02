@@ -221,3 +221,18 @@ test('all supported profiles include the shared Voice WAV dependency', () => {
     assert.ok(requirements.some(line => /^soundfile[<>=@]/i.test(line)));
   }
 });
+
+test('Windows requirements and extension manifests preserve UTF-8 across host locales', t => {
+  const fs = require('node:fs');
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'ssui-deps-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const plugin = path.join(root, '音频');
+  fs.mkdirSync(plugin);
+  const url = 'demo @ https://example.org/音频/demo.whl';
+  fs.writeFileSync(path.join(plugin, 'ssextension.yaml'), 'server:\n  dependencies: ["' + url + '"]\n', 'utf8');
+  assert.deepEqual(extensionRequirements(root), [url]);
+  for (const name of ['windows', 'windows-amdgpu']) {
+    const data = fs.readFileSync(path.join(__dirname, 'requirements-' + name + '.txt'));
+    assert.match(new TextDecoder('utf-8', { fatal: true }).decode(data), /\S/);
+  }
+});
