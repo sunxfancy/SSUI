@@ -2,7 +2,7 @@ import inquirer from 'inquirer';
 import fs from 'fs-extra';
 import path from 'path';
 import chalk from 'chalk';
-import { generateExtensionTemplate } from '../utils/templates';
+import { extensionName, generateExtensionTemplate } from '../utils/templates';
 
 interface ExtensionAnswers {
   name: string;
@@ -22,7 +22,7 @@ export async function newExtension(): Promise<void> {
       name: 'name',
       message: '扩展名称:',
       validate: (input) => {
-        if (!input.trim()) return '扩展名称不能为空';
+        if (!extensionName.test(input)) return '请以英文字母或数字开头，只使用英文字母、数字、下划线和短横线';
         if (fs.existsSync(input)) return `文件夹 "${input}" 已存在`;
         return true;
       }
@@ -86,4 +86,4 @@ export async function newExtension(): Promise<void> {
     await fs.remove(projectDir);
     process.exit(1);
   }
-} 
+}

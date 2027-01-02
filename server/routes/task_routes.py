@@ -61,7 +61,8 @@ async def _start_download(
 
     request_uuid = record_id if kind.startswith("preset:") else str(uuid.uuid4())
     local_dir = os.path.join(resources_dir, "downloads", record_id)
-    if not kind.startswith("preset:"):
+    use_model_filesystem = getattr(request.app.state, "use_model_filesystem", True)
+    if use_model_filesystem and not kind.startswith("preset:"):
         os.makedirs(local_dir, exist_ok=True)
     loop = asyncio.get_running_loop()
 
@@ -125,7 +126,7 @@ async def _start_download(
     task_service.update(record_id, status="processing")
     await _notify_task_started(task_service, websocket_service, record_id)
 
-    if kind.startswith("preset:"):
+    if kind.startswith("preset:") and use_model_filesystem:
         from server.preset_download import MODES, download, model_root
         from server.routes.model_routes import preset_models
 

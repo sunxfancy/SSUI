@@ -1,11 +1,15 @@
 import { defineConfig } from '@playwright/test';
+import path from 'node:path';
 
 const baseURL = 'http://127.0.0.1:17432';
 const common = {
   cwd: process.cwd(),
   reuseExistingServer: false,
   timeout: 120_000,
-  env: { PYTHONUTF8: '1', PYTHONUNBUFFERED: '1' },
+  env: {
+    PYTHONUTF8: '1', PYTHONUNBUFFERED: '1',
+    SSUI_TRUSTED_PROJECTS: path.join(__dirname, 'test-results'),
+  },
 };
 
 export default defineConfig({

@@ -1,13 +1,17 @@
 import os
+from pathlib import Path
+from uuid import uuid4
+from backend.code_trust import INSTALL, project_roots
 
-from fastapi import APIRouter, Body, File, Request, UploadFile, HTTPException
+from server.local_access import check_workflow_client
+from fastapi import APIRouter, Depends, Body, File, Request, UploadFile, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 
 from ss_executor.project import search_project_root
 from server.models import TextSaveResult, UploadResult
 from server.text_file_service import read_text, save_text, FileConflictError
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(check_workflow_client)])
 
 EXT_NAME_MAP = {
     "image": ("png", "jpg", "jpeg", "bmp"),
@@ -45,14 +49,27 @@ async def upload_file(script_path: str, file: UploadFile = File(...)):
     if project_root is None:
         return {"error": "Project root not found"}
 
-    input_dir = os.path.join(project_root, "input")
+    name = file.filename or ""
+    if (not name or any(c in name for c in "/\\:") or
+            Path(name).suffix.lower() not in {
+                ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff",
+                ".mp4", ".avi", ".mov", ".mkv", ".webm", ".mp3", ".wav", ".m4a",
+                ".ogg", ".flac", ".obj", ".fbx", ".glb", ".gltf", ".stl", ".ply",
+                ".apx", ".apxa", ".pxl", ".bvh",
+            }):
+        raise HTTPException(400, "Expected a media filename without directory components")
+    input_dir = Path(project_root).resolve() / "input"
+    if input_dir.resolve() != input_dir or (input_dir / name).resolve().parent != input_dir:
+        raise HTTPException(403, "Upload path escapes project input directory")
     if not os.path.exists(input_dir):
         os.makedirs(input_dir)
 
-    file_path = os.path.join(input_dir, file.filename)
+    if (input_dir / name).exists():
+        name = f"{uuid4().hex}-{name}"
+    file_path = str(input_dir / name)
     try:
         contents = await file.read()
-        with open(file_path, "wb") as f:
+        with open(file_path, "xb") as f:
             f.write(contents)
         return {"success": True, "path": file_path}
     except Exception as e:
@@ -75,8 +92,14 @@ async def file_upload_json(
     content: str = Body(..., embed=True),
     expected_version: str | None = Body(None, embed=True),
 ):
+    target = Path(path).resolve()
+    if target.is_relative_to(INSTALL / "extensions") or (
+        any(target.is_relative_to(root) for root in project_roots())
+        and not expected_version
+    ):
+        raise HTTPException(403, "Extensions are read-only and trusted workflow edits require the current file version.")
     try:
-        return save_text(path, content, expected_version)
+        return save_text(str(target), content, expected_version)
     except FileConflictError as error:
         raise HTTPException(status_code=409, detail=str(error))
     except (OSError, UnicodeError) as error:
@@ -87,7 +110,8 @@ async def file_upload_json(
 async def file(path: str):
     print("access file: ", path)
     if os.path.exists(path):
-        headers = {"Cache-Control": "no-store"}
+        headers = {"Cache-Control": "no-store", "Content-Security-Policy": "sandbox",
+                   "X-Content-Type-Options": "nosniff"}
         if path.endswith(".png"):
             return FileResponse(path, media_type="image/png", headers=headers)
         elif path.endswith(".jpg") or path.endswith(".jpeg"):

@@ -17,14 +17,14 @@ import { open } from '@tauri-apps/plugin-dialog';
 import NewWorkflow from './components/NewWorkflow.tsx';
 import { Extensions } from './components/Extensions';
 import { ModelManagerProvider } from './providers/ModelManagerProvider';
-import GlobalStateManager from './services/GlobalState.ts';
+import GlobalStateManager, { browserMock } from './services/GlobalState.ts';
 import {Navbar} from "./components/Navbar";
 import { TabPanel } from '@blueprintjs/core'
 import FileOpenerProvider from './providers/FileOpenerProvider.ts';
 import { ExtensionsProvider } from './providers/ExtensionsProvider.ts';
 
 const App = () => {
-    const [ currentWorkspace, setCurrentWorkspace ] = useState('')
+    const [ currentWorkspace, setCurrentWorkspace ] = useState(browserMock ? 'examples/basic' : '')
     const [ isNewWorkflowDialogOpen, setIsNewWorkflowDialogOpen ] = useState(false)
     const [ navIndex, setNavIndex ] = useState(0)
     const tabWindowManagerRef = useRef<TabWindowManager>(null)

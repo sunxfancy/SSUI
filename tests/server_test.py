@@ -100,6 +100,24 @@ class TestServer(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.mock_script_service.execute_script.assert_called_once()
 
+    def test_execute_task_id(self):
+        def submit(task_id):
+            return self.client.post(
+                "/api/execute",
+                params={"script_path": "test.py", "callable": "generate"},
+                headers={"X-SSUI-Task-Id": task_id},
+                json={"params": {}, "details": {}},
+            )
+
+        for invalid in ["", "invalid", "00000000-0000-0000-0000-000000000000"]:
+            self.assertIn("error", submit(invalid).json())
+        self.mock_script_service.execute_script.assert_not_called()
+        task_id = "984fa08a-a095-412a-b375-f9f93b347e5c"
+        self.assertEqual(submit(task_id).status_code, 200)
+        self.mock_script_service.execute_script.assert_awaited_once_with(
+            "test.py", "generate", {}, {}, task_id=task_id
+        )
+
     def test_compile_flow(self):
         response = self.client.post(
             "/api/flow/compile", params={"flow_path": "test.flow"}

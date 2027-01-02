@@ -14,6 +14,16 @@ import "@blueprintjs/core/lib/css/blueprint.css";
 import "@blueprintjs/icons/lib/css/blueprint-icons.css";
 
 interface Callable { rank: number; name: string; }
+
+function newTaskId() {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    // HTTP LAN origins expose getRandomValues but may lack randomUUID.
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    return Array.from(bytes, (byte, index) =>
+        ([4, 6, 8, 10].includes(index) ? '-' : '') + byte.toString(16).padStart(2, '0')).join('');
+}
 type Params = ApiComponents['schemas']['ScriptFunctionInfo'];
 type ScriptMeta = ApiComponents['schemas']['ScriptMeta'];
 type FunctionMeta = ScriptMeta['functions'];
@@ -27,6 +37,8 @@ interface FunctionalUIState {
     root_path: string;
     running: boolean;
     cancelled: boolean;
+    cancelling: boolean;
+    cancelError: string | null;
     runError: string | null;
     hasRun: boolean;
 }
@@ -36,7 +48,7 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
     state: FunctionalUIState = {
         functions: null, loading: true, error: null, selectedFunc: undefined,
         isOpen: Boolean(this.props.autoOpenDetails), root_path: '', running: false,
-        runError: null, hasRun: false, cancelled: false,
+        runError: null, hasRun: false, cancelled: false, cancelling: false, cancelError: null,
     };
 
     private refInputs = new Map<string, React.RefObject<ComponentTabRef>>();
@@ -45,6 +57,14 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
     private runPending = false;
     private metaRequest?: AbortController;
     private executeRequest?: AbortController;
+    private taskId?: string;
+    private lastScalars = new Map<string, unknown>();
+
+    restoreScalars = () => {
+        for (const [name, value] of this.lastScalars) {
+            this.refInputs.get(name)?.current?.onUpdate(value);
+        }
+    };
 
     componentDidMount() { super.componentDidMount(); this.queryScriptMeta(); }
 
@@ -57,6 +77,7 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
     componentWillUnmount() {
         this.metaRequest?.abort();
         this.executeRequest?.abort();
+        this.taskId = undefined;
     }
 
     async queryScriptMeta(): Promise<void> {
@@ -64,10 +85,12 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
         this.executeRequest?.abort();
         const request = new AbortController();
         this.metaRequest = request;
+        this.lastScalars.clear();
+        this.taskId = undefined;
         this.runPending = false;
         this.refInputs.clear();
         this.refOutputs.clear();
-        this.setState({ loading: true, error: null, functions: null, running: false, runError: null, hasRun: false, cancelled: false });
+        this.setState({ loading: true, error: null, functions: null, running: false, runError: null, hasRun: false, cancelled: false, cancelling: false, cancelError: null });
         try {
             const response = await fetch('/api/script?' + new URLSearchParams({ script_path: this.props.path }), { signal: request.signal });
             if (!response.ok) throw new Error(`无法读取脚本信息（${response.status}）`);
@@ -104,6 +127,7 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
 
     handleSelectFunc = (func: Callable) => {
         if (this.runPending) return;
+        this.lastScalars.clear();
         this.executeRequest?.abort();
         this.refInputs.clear();
         this.refOutputs.clear();
@@ -111,6 +135,26 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
     };
 
     toggleDetails = () => this.setState(state => ({ isOpen: !state.isOpen }));
+
+    handleCancel = async (): Promise<void> => {
+        const id = this.taskId;
+        if (!id || this.state.cancelling) return;
+        this.setState({ cancelling: true, cancelError: null });
+        try {
+            const response = await fetch(`/api/tasks/${id}/cancel`, {
+                method: 'POST', signal: this.executeRequest?.signal,
+            });
+            if (!response.ok) throw new Error(`取消请求失败（${response.status}）`);
+            if ((await response.json())?.success !== true) {
+                throw new Error('未取消任务。仅排队中的任务可取消，请等待执行结果。');
+            }
+            // Only the execute response confirms the terminal state.
+        } catch (error) {
+            if (id === this.taskId) this.setState({
+                cancelling: false, cancelError: error instanceof Error ? error.message : String(error),
+            });
+        }
+    };
 
     handleRun = async (): Promise<void> => {
         const { functions, selectedFunc, loading } = this.state;
@@ -124,7 +168,7 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
         const request = new AbortController();
         this.executeRequest = request;
         this.runPending = true;
-        this.setState({ running: true, runError: null, cancelled: false });
+        this.setState({ running: true, runError: null, cancelled: false, hasRun: false, cancelling: false, cancelError: null });
         try {
             const params: Record<string, unknown> = {};
             for (const key of Object.keys(meta.params)) {
@@ -138,11 +182,22 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
                 params[key] = input.onExecute();
             }
             const details = this.details.current?.onExecute() ?? {};
+            this.taskId = newTaskId();
+            this.lastScalars = new Map(Object.entries(params).filter(([key, value]) =>
+                key !== conversation?.context_param && /^(builtins\.)?(str|float|int|bool)$/.test(meta.params[key]) &&
+                (typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value))));
             const response = await fetch('/api/execute?' + new URLSearchParams({ script_path: this.props.path, callable: selected }), {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SSUI-Task-Id': this.taskId },
                 body: JSON.stringify({ params, details }), signal: request.signal,
             });
-            if (!response.ok) throw new Error((await response.text()) || `执行失败（${response.status}）`);
+            if (!response.ok) {
+                let message = await response.text();
+                try {
+                    const detail = JSON.parse(message).detail;
+                    if (typeof detail === 'string') message = detail;
+                } catch { /* Plain text error. */ }
+                throw new Error(message || `执行失败（${response.status}）`);
+            }
             const data = await response.json() as unknown;
             if (request !== this.executeRequest || request.signal.aborted) return;
             if (!Array.isArray(data)) {
@@ -171,7 +226,8 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
         } finally {
             if (request === this.executeRequest) {
                 this.runPending = false;
-                if (!request.signal.aborted) this.setState({ running: false });
+                this.taskId = undefined;
+                if (!request.signal.aborted) this.setState({ running: false, cancelling: false, cancelError: null });
             }
         }
     };
@@ -239,12 +295,19 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
             <Collapse isOpen={this.state.isOpen} keepChildrenMounted><div className="functional-ui-details-shell">
                 <SharedSettings name={`${selected}/details`}><DetailsPanel key={`${this.props.path}:${selected}`} path={this.props.path} selected={selected} ref={this.details} /></SharedSettings>
             </div></Collapse>
+            {this.state.running && <Callout intent={this.state.cancelError ? 'warning' : 'primary'}>
+                <Button small onClick={this.handleCancel} disabled={this.state.cancelling} aria-label="取消排队任务">
+                    {this.state.cancelling ? '正在取消…' : '取消排队任务'}
+                </Button>{' '}{this.state.cancelError || '任务开始执行后无法取消。'}
+            </Callout>}
             {this.state.cancelled && <Callout role="status">任务已取消</Callout>}
             {this.state.runError && <Callout role="alert" className="functional-ui-run-error" intent="danger" icon="error" title="运行失败">{this.state.runError}</Callout>}
             {selectedMeta.conversation && <ContextEditor name={selected} conversation={selectedMeta.conversation} disabled={this.state.running} />}
             <div className="functional-ui-stage">
                 <section className="functional-ui-column functional-ui-column-input">
                     <header className="functional-ui-column-header"><div><span className="functional-ui-eyebrow">Configure</span><h2>输入</h2></div><span>{inputCount}</span></header>
+                    {this.lastScalars.size > 0 && !this.state.running &&
+                        <Button minimal icon="undo" onClick={this.restoreScalars}>恢复上次标量参数</Button>}
                     {this.renderPorts(selectedMeta, 'input', selected)}
                 </section>
                 <div className="functional-ui-run-rail"><div className="functional-ui-rail-line" />
@@ -252,13 +315,15 @@ export class FunctionalUI extends PersistentComponent<FunctionalUIProps, Functio
                         onClick={this.handleRun} disabled={this.state.running} aria-label={this.state.running ? '正在运行' : `运行 ${selected}`}>
                         {this.state.running ? <Spinner size={18} /> : '运行'}
                     </Button>
-                    <div className={`functional-ui-run-status${this.state.hasRun ? ' is-complete' : ''}`}>
-                        {this.state.hasRun ? <><Icon icon="tick-circle" size={14} /> 已完成</> : 'READY'}
+                    <div aria-live="polite" className={`functional-ui-run-status${this.state.hasRun ? ' is-complete' : ''}`}>
+                        {this.state.running ? (this.state.cancelling ? '取消中' : '等待结果') :
+                            this.state.cancelled ? '已取消' : this.state.runError ? '失败' :
+                            this.state.hasRun ? <><Icon icon="tick-circle" size={14} /> 已完成</> : 'READY'}
                     </div>
                 </div>
                 <section className="functional-ui-column functional-ui-column-output">
                     <header className="functional-ui-column-header"><div><span className="functional-ui-eyebrow">Inspect</span><h2>结果</h2></div><span>{outputCount}</span></header>
-                    {this.renderPorts(selectedMeta, 'output', selected)}
+                    <div hidden={!this.state.hasRun}>{this.renderPorts(selectedMeta, 'output', selected)}</div>
                 </section>
             </div>
         </div>;

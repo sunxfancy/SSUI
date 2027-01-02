@@ -10,10 +10,10 @@ server:
     - transformers>=4.54,<4.56
   packages:
     - ssui_video
+    - codecopsd_runtime
     - diffsynth
   main: extension.py
 
 web_ui:
   dist: dist/
   main: main.js
-  

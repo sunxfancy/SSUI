@@ -65,11 +65,14 @@ async def hf_download(
         local_dir = os.path.join(
             request.app.state.resources_dir, "hf_models", repo_id
         )
-    if not os.path.exists(local_dir):
-        os.makedirs(local_dir)
+    if request.app.state.use_model_filesystem:
+        os.makedirs(local_dir, exist_ok=True)
 
     model_service = request.app.state.model_service
     websocket_service = request.app.state.websocket_service
+
+    def hf_callback(cid, rid, name, data):
+        websocket_service.send_callback(cid, rid, {name: data})
 
     return JSONResponse(
         content=jsonable_encoder(
@@ -85,7 +88,7 @@ async def hf_download(
             local_dir=local_dir,
             client_id=client_id,
             request_uuid=request_uuid,
-            callback=websocket_service.send_callback,
+            callback=hf_callback,
             finish_callback=websocket_service.send_finish,
         ),
     )

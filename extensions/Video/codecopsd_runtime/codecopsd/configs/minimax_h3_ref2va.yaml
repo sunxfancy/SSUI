@@ -1,0 +1,52 @@
+# On-Policy Codec Distillation for Efficient All-in-One Video Generation (CodecOPSD).
+#
+# Authors: Boyang Wang, Kevin Blackburn-Matzen, Oindrila Saha, Matheus Gadelha, Zezhou Cheng
+#
+# Copyright (c) 2026 The CodecOPSD Authors. All rights reserved.
+
+# MiniMax-H3 (reference to video) + CodecOPSD student: the settings of MiniMaxH3CodecOPSDPipeline.
+# They follow the released Ref2VA model, except where the CodecOPSD students were trained otherwise (marked "CodecOPSD").
+
+text_encoder_layer: 50      # the text encoder's hidden_states[50]; later layers are never read (the pipeline keeps 51 layers)
+vlm_video_fps: 2.0          # reference videos are shown to the text encoder at 2 fps (one vision block per 2 sampled frames)
+fps: 24
+
+canvas:                     # output size: short edge 768, area capped at 768 x 1344, multiples of 32 (video references:
+                            # references.video_tiers)
+  multiple: 32
+  short_edge: 768
+  max_pixels: 1032192
+default_size: [480, 832]    # height, width: 480p, the demo's default (768 x 1344 = 768p)
+default_num_frames: 124     # 24 fps, 17n + 5 frames (the video VAE encodes 17-frame clips)
+num_inference_steps: 50     # sampler "base": sigma grid points (shift 12, from the released scheduler), 49 transformer
+                            # calls, no guidance (the paper's numbers)
+
+sampler: pika               # pipelines/minimax_h3_ref2va/samplers.py; the CodecOPSD LoRA runs on each unchanged (zero-shot)
+samplers:                   # few-step versions of the released base; `weights` is looked up next to the MiniMax-H3 folder
+  pika:                     # Pika H3 Flex: rank-128 LoRA on every row of the Ref2VA transformer, 6 calls, re-noising
+    weights: Pika-H3-Flex/ref2va/adapter.safetensors
+    knots: [1000, 750, 500, 250, 100, 40, 0]  # sigma x 1000 before the shift (12); fresh noise after every call
+
+references:
+  picture_short_edge: [1024, 2048]  # a picture keeps its own short edge within this range: a smaller one is enlarged
+                            # to 1024, a larger one reduced to 2048 (LANCZOS, never cropped; sides multiples of 32).
+                            # Released MiniMax-H3 (diffusers) reads every picture at a 2048 short edge
+  video_tiers: [[320, 184320], [480, 399360], [544, 522240], [576, 589824], [768, 1032192]]  # a reference video is
+                            # first resized onto the canvas of its output's tier (short edge, area cap): the smallest
+                            # tier whose short edge reaches the output's, so every page size reads its videos at its own
+                            # resolution (320 x 576 -> 320 tier, 480 x 832 -> 480, 576 x 1024 -> 576, 768 x 1344 -> 768).
+                            # Pika H3 Flex ships the 480 / 544 / 768 tiers only (a 320p output read its videos at 480,
+                            # a 576p output at 768); the 320 and 576 tiers are ours. Then cut and pruned. Without an output
+                            # size (training): the 768 canvas, as released
+  noise_t: 0.999            # every reference row is noised to t = 0.999 (t = 1 - sigma) and held there, as released
+  video_encode: mode        # CodecOPSD: videos are encoded as the VAE posterior mode; pictures as released (sampled, seed 42, float16)
+  prune_kinds:              # CodecOPSD: codec pruning kind per reference (configs/codec_pruning.yaml): plain RGB only
+    image: image
+    video: video
+  video_drop: 0.70          # CodecOPSD: video references by priority drop, exactly 70 % of their tokens dropped at every
+                            # resolution and length (configs/codec_pruning.yaml); null (the threshold decision) as the
+                            # alternative. Pictures keep the threshold decision.
+  vlm_drop: true            # CodecOPSD: the student's text encoder reads only the kept vision tokens of the references
+                            # (pictures at the image thresholds x 0.25); used when the loaded LoRA was trained with it
+
+audio: silent               # the audio rows are silent latents, clean (t = 1), never generated

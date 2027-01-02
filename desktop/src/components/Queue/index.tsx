@@ -1,3 +1,4 @@
+import { mockMode } from '../../services/GlobalState';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Card, Elevation, Button, Tag, Spinner, Icon, Dialog, Intent, NonIdealState } from '@blueprintjs/core';
 import { QueueTask } from '../../services/TaskService';
@@ -65,6 +66,7 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems, onRemoveItem, downlo
         const pollId = setInterval(loadTasks, 5000);
 
         const fetchStatus = async () => {
+            if (mockMode) return;
             try {
                 const executorResult = await runtime.executor.getExecutorStatus();
                 setExecutorStatus(executorResult);
@@ -104,6 +106,7 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems, onRemoveItem, downlo
     };
 
     const getServiceStatusIcon = (status: CommandInfo | null, type: 'server' | 'executor') => {
+        if (mockMode) return <span>Mock</span>;
         if (!status) return <Icon icon="circle" intent="none" />;
         const isRunning = status.message.includes('运行中') || status.message.includes('启动成功');
         const handleRestartClick = () => {

@@ -20,6 +20,8 @@ export interface ComponentVariantRegister {
     component: React.ComponentType<any>;
     /** Higher priority wins; equal priorities keep registration order. */
     priority?: number;
+    /** Use this tab when the workflow has no persisted selection. */
+    preferred?: boolean;
     createComponent?: ComponentRegister['createComponent'];
 }
 
@@ -52,6 +54,13 @@ export function resolveComponent(name: string, context: ComponentRefProps): Comp
         createComponent: variant.createComponent ?? ((ref, params) =>
             React.createElement(variant.component, { ...params, ref })),
     };
+}
+
+export function preferredComponent(choices: ComponentRegister[], context: ComponentRefProps) {
+    return choices.find(choice => {
+        const resolved = resolveComponent(choice.name, { ...context, name: choice.name });
+        return resolved && variants.get(resolved.name)?.preferred;
+    }) ?? choices[0];
 }
 
 export function registerComponent(component: ComponentRegister) {

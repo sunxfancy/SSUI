@@ -98,7 +98,6 @@ def GenModel(
             subprocess.run(command, check=True)
             return Mesh(trimesh.load(root / 'mesh.glb', force='mesh', process=False))
 
-    from trellis.utils import postprocessing_utils
     print("GenModel executed")
     print("seed:", config["seed"])
     print("preprocess_image:", config["preprocess_image"])

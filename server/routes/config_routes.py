@@ -30,7 +30,7 @@ async def config(request: Request, config: Dict[str, Any]):
 async def scan_models(request: Request, client_id: str, payload: ScanModelsRequest):
     scan_dir = os.path.normpath(payload.scan_dir)
     print("scan_models", client_id, scan_dir)
-    if not os.path.exists(scan_dir):
+    if request.app.state.use_model_filesystem and not os.path.exists(scan_dir):
         return {"error": "Scan directory not found"}
 
     request_uuid = str(uuid.uuid4())
