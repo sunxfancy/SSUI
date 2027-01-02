@@ -1,6 +1,7 @@
 import asyncio
 import unittest
 import os
+import sys
 import tempfile
 import yaml
 from pathlib import Path
@@ -150,6 +151,12 @@ class TestScheduler(unittest.TestCase):
         self.assertEqual(task2.callable, "test")
 
     def test_scheduler_async(self):
+        self._run_scheduler(False)
+
+    def test_queue_recovers_from_plugin_failures(self):
+        self._run_scheduler(True)
+
+    def _run_scheduler(self, exercise_failures):
         # Exercise real registration, workflow execution and result delivery without
         # an external worker, fixed port, GPU or downloaded model.
         async def run_scheduler():
@@ -163,13 +170,29 @@ class TestScheduler(unittest.TestCase):
                     "ssui_version: 0.3.0\ndependencies: []\n", encoding="utf-8"
                 )
                 script = Path(root, "workflow.py")
+                self.addCleanup(sys.modules.pop, "regression_plugin", None)
+                Path(root, "regression_plugin.py").write_text(
+                    "from pathlib import Path\n"
+                    "calls = []\n"
+                    "def run(name):\n"
+                    "    calls.append(name)\n"
+                    "    if name == 'dependency':\n"
+                    "        import ssui_missing_regression_dependency\n"
+                    "    if name == 'model':\n"
+                    "        Path(__file__).with_name('missing.safetensors').read_bytes()\n"
+                    "    if name == 'plugin':\n"
+                    "        raise RuntimeError('plugin crashed')\n"
+                    "    return 'hello ' + name\n",
+                    encoding="utf-8",
+                )
                 script.write_text(
+                    "import regression_plugin\n"
                     "from ssui import workflow\n"
                     "from ssui.config import SSUIConfig\n"
                     "config = SSUIConfig()\n"
                     "@workflow\n"
                     "def greet(name: str) -> str:\n"
-                    "    return 'hello ' + name\n",
+                    "    return regression_plugin.run(name)\n",
                     encoding="utf-8",
                 )
                 try:
@@ -179,6 +202,18 @@ class TestScheduler(unittest.TestCase):
                     }):
                         await scheduler.start()
                     port = scheduler.server.sockets[0].getsockname()[1]
+                    failures = {}
+                    if exercise_failures:
+                        for priority, (name, error) in enumerate([
+                            ("dependency", "ModuleNotFoundError: No module named 'ssui_missing_regression_dependency'"),
+                            ("model", "FileNotFoundError"),
+                            ("plugin", "RuntimeError: plugin crashed"),
+                        ], start=1):
+                            failed = Task(script=str(script), callable="greet",
+                                          params={"name": name}, priority=priority)
+                            scheduler.add_task(failed)
+                            self.assertEqual(failed.status, TaskStatus.PENDING)
+                            failures[name] = (failed, error)
                     executor = Executor(f"ws://127.0.0.1:{port}/")
                     worker = asyncio.create_task(executor.connect())
                     task = Task(script=str(script), callable="greet", params={"name": "SSUI"})
@@ -186,6 +221,19 @@ class TestScheduler(unittest.TestCase):
                     self.assertEqual(result, ["hello SSUI"])
                     self.assertEqual(task.status, TaskStatus.COMPLETED)
                     self.assertTrue(scheduler.executors)
+                    if exercise_failures:
+                        self.assertEqual(sys.modules["regression_plugin"].calls,
+                                         ["plugin", "model", "dependency", "SSUI"])
+                    for name, (failed, error) in failures.items():
+                        with self.subTest(name=name):
+                            self.assertEqual(failed.status, TaskStatus.FAILED)
+                            self.assertIn(error, failed.error)
+                            if name == "model":
+                                self.assertIn("missing.safetensors", failed.error)
+                            self.assertIsNone(failed.executor_id)
+                            self.assertTrue(scheduler.task_completion_events[failed.task_id].is_set())
+                    self.assertTrue(scheduler.all_tasks_completion_event.is_set())
+                    self.assertTrue(scheduler.task_queue.empty())
                 finally:
                     if executor is not None:
                         executor.is_running = False
