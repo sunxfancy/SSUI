@@ -79,7 +79,14 @@ def _run_blender(manifest_path: Path, explicit: str | None):
     args = ["--background", "--factory-startup", "--python", str(script), "--", str(manifest_path)]
     executable = explicit or os.environ.get("BLENDER_EXECUTABLE") or shutil.which("blender") or shutil.which("blender.exe")
     if executable:
-        subprocess.run([executable, *args], check=True)
+        env = os.environ.copy()
+        if Path(executable).resolve() == Path("/usr/bin/blender"):
+            # Distro Blender must use the Python ABI and NumPy selected by apt.
+            for key in ("VIRTUAL_ENV", "PYTHONHOME", "PYTHONPATH", "LD_LIBRARY_PATH"):
+                env.pop(key, None)
+            env["PATH"] = "/usr/bin:/bin"
+            env["PYTHONNOUSERSITE"] = "1"
+        subprocess.run([executable, *args], check=True, env=env)
         return
     if os.name != "nt":
         raise FileNotFoundError("Blender not found; set BLENDER_EXECUTABLE")
