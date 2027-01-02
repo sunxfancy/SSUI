@@ -255,7 +255,21 @@ jobs:
         timeout-minutes: 20
         run: yarn build:extension_builder && cd extension_builder && npm link
 
+      - name: Install Blender from Ubuntu ARM64 packages
+        if: matrix.id == 'linux-arm64'
+        run: |
+          sudo apt-get -o Acquire::Retries=3 install -y blender
+          blender --background --factory-startup --version
+          echo "BLENDER_EXECUTABLE=$(command -v blender)" >> "$GITHUB_ENV"
+
+      - name: Install verified Blender for camera solve
+        if: matrix.id != 'linux-arm64'
+        timeout-minutes: 20
+        run: node dependencies/venv.cjs python scripts/install_blender_ci.py
+
       - name: Build Debug desktop and run native tests
+        env:
+          SSUI_BLENDER_HEADLESS_CPU_RENDER: '1'
         timeout-minutes: 60
         run: |
           yarn build:frontend

@@ -11,9 +11,18 @@ import zipfile
 from pathlib import Path
 
 
-VERSION = "5.2.3"
-BASE_URL = "https://download.blender.org/release/Blender5.2"
+VERSION = "4.5.3" if (sys.platform, platform.machine().lower()) == ("darwin", "x86_64") else "5.2.3"
+SERIES = VERSION.rsplit(".", 1)[0]
+BASE_URL = "https://download.blender.org/release/Blender" + SERIES
 ARCHIVES = {
+    ("darwin", "x86_64"): (
+        "blender-4.5.3-macos-x64.dmg",
+        "c1fd8f30eef1b37918659ad65c504d30cebd3e5bac74dd54f7df1a311aeebe18",
+    ),
+    ("win32", "arm64"): (
+        "blender-5.2.3-windows-arm64.zip",
+        "a539e484b1200e4a2e463560eb1672b60de846850af0e867b52a08607b910698",
+    ),
     ("linux", "x86_64"): (
         "blender-5.2.3-linux-x64.tar.xz",
         "78486c018b4443efe5e75ab54c290ed8c15abafd249b862c2c9ce2530a918eec",
@@ -32,8 +41,8 @@ ARCHIVES = {
 def download_verified(archive: Path, expected_hash: str) -> None:
     sources = (
         BASE_URL,
-        "https://mirrors.ocf.berkeley.edu/blender/release/Blender5.2",
-        "https://mirror.clarkson.edu/blender/release/Blender5.2",
+        "https://mirrors.ocf.berkeley.edu/blender/release/Blender" + SERIES,
+        "https://mirror.clarkson.edu/blender/release/Blender" + SERIES,
     )
     for index, source_url in enumerate(sources):
         try:
@@ -72,7 +81,7 @@ def main() -> None:
     elif system == "win32":
         with zipfile.ZipFile(archive) as bundle:
             bundle.extractall(install)
-        executable = install / f"blender-{VERSION}-windows-x64" / "blender.exe"
+        executable = install / archive.stem / "blender.exe"
     else:
         mount = temp / "ssui-blender-mount"
         mount.mkdir(exist_ok=True)
