@@ -44,6 +44,23 @@ env:
   UV_HTTP_TIMEOUT: 600
 
 jobs:
+  blender-arm64:
+    name: Camera solve with Ubuntu ARM64 Blender
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      SSUI_BLENDER_HEADLESS_CPU_RENDER: '1'
+      BLENDER_EXECUTABLE: /usr/bin/blender
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y blender python3-venv python3-numpy
+          python3 -m venv .venv
+          source .venv/bin/activate
+          python -m pip install numpy scipy trimesh Pillow imageio imageio-ffmpeg opencv-python-headless pyyaml
+          python tests/run_tests.py --test blender_scene_test
+
   frontend-tests:
     name: Frontend and browser tests
     # Keep apt/browser dependencies on a fixed image; ubuntu-latest now selects 26.04.
