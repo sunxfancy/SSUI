@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib
+import os
 import inspect
 from importlib.util import find_spec
 import subprocess
@@ -47,7 +48,8 @@ class SubprocessRunner:
         # Output is read on a separate thread so cancellation also works when
         # a native process produces no output for a long time.
         process = subprocess.Popen(list(command), stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env)
+            stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         lines = []
         completed = threading.Event()
         def wait():
@@ -61,7 +63,8 @@ class SubprocessRunner:
                 for line in process.stdout:
                     lines.append(line)
             finally:
-                process.stdout.close()
+                if hasattr(process.stdout, "close"):
+                    process.stdout.close()
         reader = threading.Thread(target=read, daemon=True)
         reader.start()
         waiter = threading.Thread(target=wait, daemon=True)
@@ -104,6 +107,7 @@ class ModuleCapability:
     """Lazy adapter for a migrated module, with explicitly injected operations."""
     def __init__(self, module: str, arguments: dict[str, dict[str, Any]] | None = None):
         self.module_name = module
+        self._module = None
         self.arguments = arguments or {}
         self._lock = threading.RLock()
         self.required_modules: tuple[str, ...] = ()
@@ -112,7 +116,10 @@ class ModuleCapability:
         return [name for name in self.required_modules if find_spec(name) is None]
 
     def module(self):
-        return importlib.import_module(self.module_name)
+        with self._lock:
+            if self._module is None:
+                self._module = importlib.import_module(self.module_name)
+            return self._module
 
     def call(self, operation: str, *args, **kwargs):
         supplied = self.arguments.get(operation, {})
@@ -135,3 +142,16 @@ class InjectedOperation:
 
     def __call__(self, *args, **kwargs):
         return self._provider.call(self._operation, *args, **kwargs)
+
+class LegacyModelLoader:
+    """Keep distinct loader instances per executor and memory configuration."""
+    def __init__(self):
+        self._store = ModelStore()
+
+    def __call__(self, quantization="none", cpu_offload=False):
+        from backend.plugins.image.api.model import ModelLoaderService
+        return self._store.get_or_load((quantization, cpu_offload),
+            lambda: ModelLoaderService(quantization=quantization, cpu_offload=cpu_offload))
+
+    def close(self):
+        self._store.clear()

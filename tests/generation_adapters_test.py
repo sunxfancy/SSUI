@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import types
 import unittest
+from tests.utils import load_isolated_adapter
 from unittest.mock import Mock, patch
 
 
@@ -28,11 +29,11 @@ def load_adapter(relative_path, extra):
     exports = {
         'torch': dict(nn=types.SimpleNamespace(Module=object), bfloat16=object()),
         'ssui.annotation': dict(param=lambda *a, **kw: lambda fn: fn),
-        'ssui.base': dict(Image=WrappedImage, Mesh=WrappedMesh, Prompt=object),
+        'backend.contracts.media': dict(Image=WrappedImage, Mesh=WrappedMesh, Prompt=object),
         'ssui.config': dict(SSUIConfig=Config),
         'ssui.controller': dict(Random=Mock(), Slider=Mock(), Switch=Mock(), Select=Mock()),
         'backend.quantization.workflow': dict(int8_quantizer=Mock(), fp8_storage_dtype=Mock(), load_dit_with_storage_dtype=Mock()),
-        'ssui_video._runtime': dict(wan_runtime=lambda: {'device': 'cuda', 'torch_dtype': object()}),
+        'backend.plugins.video._runtime': dict(wan_runtime=lambda: {'device': 'cuda', 'torch_dtype': object()}),
         **extra,
     }
     modules = {}
@@ -43,7 +44,7 @@ def load_adapter(relative_path, extra):
     spec = importlib.util.spec_from_file_location('ssui_video._adapter_under_test' if 'Video/' in relative_path else '_generation_adapter_under_test', path)
     module = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, modules):
-        spec.loader.exec_module(module)
+        load_isolated_adapter(spec, module)
     return module
 
 

@@ -16,6 +16,8 @@ _application = ContextVar("ssui_workflow_backend", default=None)
 
 def public_type_module(module):
     """Preserve workflow/UI wire names while backend owns the Python classes."""
+    if module == "backend.contracts.motion":
+        return "ssui_motion.pose"
     if module == "backend.contracts.media":
         return "ssui.base"
     for family, package in (("image", "ssui_image"), ("video", "ssui_video"),
@@ -115,6 +117,8 @@ def initialize_adapter(namespace, key):
         if not inspect.isclass(value) or value.__module__ != implementation.__name__:
             continue
         methods = {}
+        if isinstance(vars(value).get("load"), staticmethod):
+            methods["load"] = staticmethod(delegate(name + ".load"))
         for operation in capability.arguments:
             if operation.startswith(name + "."):
                 methods[operation.split(".", 1)[1]] = staticmethod(delegate(operation))

@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import types
 import unittest
+from tests.utils import load_isolated_adapter
 from unittest.mock import Mock, patch
 
 import torch
@@ -22,7 +23,7 @@ class TestCosyVoiceAdapter(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("cosyvoice_adapter_contract", path)
         self.adapter = importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules, {cli.__name__: cli, files.__name__: files}):
-            spec.loader.exec_module(self.adapter)
+            load_isolated_adapter(spec, self.adapter)
         self.engine = Mock(sample_rate=24000)
         self.engine.frontend.spk2info = {}
         self.engine.inference_zero_shot.return_value = iter([

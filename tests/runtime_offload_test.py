@@ -134,18 +134,14 @@ class RuntimeOffloadTests(unittest.TestCase):
             pipeline.to('cuda')
 
     def test_native_ltx_cli_receives_approved_effective_mode(self):
-        import ast
-        from pathlib import Path
-        tree = ast.parse(Path('extensions/Video/ssui_video/LTX2.py').read_text())
-        fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_run_ltx')
-        import subprocess
-        namespace = {'_ltx_python': lambda: 'isolated-python', 'subprocess': subprocess, 'os': os, 'Path': Path, 'sys': __import__('sys'), '__file__': str(Path('extensions/Video/ssui_video/LTX2.py').resolve())}
-        exec(compile(ast.Module(body=[fn], type_ignores=[]), '<actual-ltx-runner>', 'exec'), namespace)
-        with patch('backend.runtime_offload.plan_load', return_value=LoadPlan('disk_offload', 'cuda', GiB)) as planner, \
+        from backend.plugins.video import LTX2
+        from backend.plugins.runtime import ExecutionContext, SubprocessRunner
+        with patch.object(LTX2, "_ltx_python", return_value="isolated-python"), \
+             patch('backend.runtime_offload.plan_load', return_value=LoadPlan('disk_offload', 'cuda', GiB)) as planner, \
              patch('subprocess.Popen') as popen:
             popen.return_value.stdout = []
             popen.return_value.returncode = 0
-            namespace['_run_ltx']('generate', ['--transformer-path', '/weights/model', '--offload', 'cpu'])
+            LTX2._run_ltx('generate', ['--transformer-path', '/weights/model', '--offload', 'cpu'], process_runner=SubprocessRunner(), context=ExecutionContext())
             command = popen.call_args.args[0]
             self.assertEqual(command[-2:], ['--offload', 'disk'])
             planner.assert_called_once_with('LTX-2.5', ['/weights/model'], requested='cpu')

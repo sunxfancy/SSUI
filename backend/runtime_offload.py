@@ -154,7 +154,7 @@ def configure_pending(model, device, force_cpu=False):
     if getattr(model, '_ssui_int8', False):
         # Native packed Linear stores weights in buffers and exposes a computed
         # weight property. Keep its native method/generator residency wrapper.
-        from ssui.model_memory import offload_component
+        from backend.model_memory import offload_component
         model.cpu()
         if plan.mode != 'device':
             backing = disk_back_model(model, sum(t.numel()*t.element_size() for t in model.state_dict().values())) if plan.mode == 'disk_offload' else None

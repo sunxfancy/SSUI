@@ -1,4 +1,4 @@
-from ssui.native_quantization import Int8Linear
+from backend.native_quantization import Int8Linear
 from backend.model_manager.load.model_cache.torch_module_autocast.custom_modules.custom_linear import (
     autocast_linear_forward_sidecar_patches,
 )

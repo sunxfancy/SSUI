@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import types
 import unittest
+from tests.utils import load_isolated_adapter
 from unittest.mock import Mock, patch
 
 from backend.quantization.workflow import (
@@ -22,7 +23,7 @@ def load_adapter(filename, modules):
     spec = importlib.util.spec_from_file_location(name, ROOT / filename)
     module = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, modules):
-        spec.loader.exec_module(module)
+        load_isolated_adapter(spec, module)
     return module
 
 
@@ -174,14 +175,14 @@ class QuantizedAdapterTests(unittest.TestCase):
             setattr(self.diffsynth, name, Mock())
         self.modelscope = types.ModuleType("modelscope")
         self.modelscope.snapshot_download = Mock()
-        runtime = types.ModuleType("ssui_video._runtime")
+        runtime = types.ModuleType("backend.plugins.video._runtime")
         runtime.wan_runtime = lambda: {"device": "cuda", "torch_dtype": torch.bfloat16}
         devices = types.ModuleType("backend.util.devices")
         devices.TorchDevice = Mock()
         devices.TorchDevice.choose_torch_device.return_value = torch.device("cuda")
         devices.TorchDevice.choose_torch_dtype.return_value = torch.bfloat16
         self.modules = {"diffsynth": self.diffsynth, "modelscope": self.modelscope,
-                        "ssui_video._runtime": runtime, "backend.util.devices": devices}
+                        "backend.plugins.video._runtime": runtime, "backend.util.devices": devices}
 
     def test_legacy_wan_only_casts_dit_and_rejects_bad_modes_before_download(self):
         for filename, classes in (
@@ -209,7 +210,7 @@ class QuantizedAdapterTests(unittest.TestCase):
         self.assertEqual(fp8_storage_dtype("none", torch.float32, device="mps"), torch.float32)
         with self.assertRaisesRegex(RuntimeError, "not supported on MPS"):
             fp8_storage_dtype("fp8", torch.float32, device="mps")
-        self.modules["ssui_video._runtime"].wan_runtime = lambda: {
+        self.modules["backend.plugins.video._runtime"].wan_runtime = lambda: {
             "device": "mps", "torch_dtype": torch.float32,
         }
         module = load_adapter("extensions/Video/ssui_video/Wan2.py", self.modules)

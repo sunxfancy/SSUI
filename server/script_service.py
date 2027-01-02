@@ -17,24 +17,24 @@ if TYPE_CHECKING:
 class ScriptService:
     def __init__(self, scheduler: "TaskScheduler"):
         self.scheduler = scheduler
-    
+
     def get_script_functions(self, script_path: str) -> Dict[str, Any]:
         try:
             script_path = self.resolve_script_path(script_path)
             if not os.path.exists(script_path):
                 return {"error": "Script path not found"}
-            
+
             project_root = search_project_root(os.path.dirname(script_path))
             if project_root is None:
                 return {"error": "Project root not found"}
-            
+
             loader = SSLoader()
             try:
                 loader.load(script_path)
                 loader.Execute()
             finally:
                 loader.close()
-            
+
             def getTypeName(t):
                 if get_origin(t) in (Union, types.UnionType):
                     return "typing.Union[" + ", ".join(getTypeName(a) for a in get_args(t)) + "]"
@@ -47,7 +47,7 @@ class ScriptService:
                     result += ", ".join([getTypeName(t) for t in t.__args__])
                     result += "]"
                 return result
-            
+
             functions = {}
             for func, param_types, return_type in loader.callables:
                 hints = get_type_hints(func)
@@ -65,19 +65,19 @@ class ScriptService:
             return functions
         except Exception as e:
             return {"error": str(e)}
-    
+
     async def prepare_script(self, script_path: str, callable: str) -> Dict[str, Any]:
         try:
             script_path = self.resolve_script_path(script_path)
             if not os.path.exists(script_path):
                 return {"error": "Path not found"}
-            
+
             return await self.scheduler.run_task(
                 Task(script=script_path, callable=callable, is_prepare=True, use_sandbox=True)
             )
         except Exception as e:
             return {"error": str(e)}
-    
+
     async def execute_script(
         self, script_path: str, callable: str, params: Dict[str, Any],
         details: Dict[str, Any], task_id: str | None = None,
@@ -164,6 +164,10 @@ class ScriptService:
             inspect_file(os.path.join(directory, filename), module, filename)
 
         extensions_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "extensions"))
+        from backend.application import MODULES
+        families = {"ssui_image": "image", "ssui_video": "video",
+                    "ssui_motion": "motion", "ssui_voice": "voice",
+                    "ssui_3dmodel": "mesh", "ssui_llm": "llm"}
         if os.path.isdir(extensions_root):
             for extension in sorted(os.listdir(extensions_root)):
                 extension_path = os.path.join(extensions_root, extension)
@@ -176,13 +180,17 @@ class ScriptService:
                     for filename in sorted(os.listdir(package_path)):
                         if filename.endswith(".py") and filename != "__init__.py":
                             module = f"{package}.{filename[:-3]}"
-                            inspect_file(os.path.join(package_path, filename), module, f"{module}.py")
+                            family = families.get(package)
+                            source = os.path.join(package_path, filename)
+                            if filename[:-3] in MODULES.get(family, ()):
+                                source = os.path.join(os.path.dirname(__file__), "..", "backend", "plugins", family, filename)
+                            inspect_file(source, module, f"{module}.py")
         return {"operators": operators, "errors": errors}
-    
+
     def get_torch_version(self) -> str:
         import torch
         return torch.torch_version.__version__
-    
+
     def get_device_info(self) -> str:
         import torch
         if torch.cuda.is_available():
