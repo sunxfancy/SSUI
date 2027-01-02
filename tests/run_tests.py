@@ -26,20 +26,23 @@ def run_all_tests():
         name = args.test if args.test.startswith("tests.") else f"tests.{args.test}"
         return runner.run(loader.loadTestsFromName(name)).wasSuccessful()
 
-    # Do not recurse into model/: each test module gets a clean interpreter below.
+    # These CPU tests import the vendored DiffSynth implementation. Discovery
+    # of the other contracts installs incompatible stubs in sys.modules.
+    isolated = [tests_dir / name for name in ('wan_dual_test.py', 'wan_training_test.py')]
     suite = unittest.TestSuite(
         loader.loadTestsFromName(f'tests.{path.stem}')
-        for path in sorted(tests_dir.glob('*_test.py'))
+        for path in sorted(tests_dir.glob('*_test.py')) if path not in isolated
     )
     success = runner.run(suite).wasSuccessful()
     if should_run_model_tests():
-        for path in sorted((tests_dir / 'model').glob('*_test.py')):
-            result = subprocess.run(
-                [sys.executable, str(Path(__file__).resolve()), '--test',
-                 f'tests.model.{path.stem}'],
-                cwd=tests_dir.parent,
-            )
-            success = result.returncode == 0 and success
+        isolated.extend(sorted((tests_dir / 'model').glob('*_test.py')))
+    for path in isolated:
+        module = '.'.join(path.relative_to(tests_dir.parent).with_suffix('').parts)
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()), '--test', module],
+            cwd=tests_dir.parent,
+        )
+        success = result.returncode == 0 and success
     return success
 
 

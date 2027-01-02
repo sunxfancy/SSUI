@@ -68,7 +68,13 @@ class SparseConv3d(nn.Module):
         if len(x.feats):
             weights = self.conv.weight.flatten(1, 3)
             for index, (src, dst) in enumerate(self._pairs(x)):
-                if src.numel():
+                if x.device.type == 'mps' and src.numel() > 65536:
+                    # Avoid gathering hundreds of thousands of feature vectors
+                    # for each of the 27 offsets in a single allocation.
+                    for a, b in zip(src.split(65536), dst.split(65536)):
+                        out.index_add_(0, b, x.feats[a] @ weights[:, index].T)
+                    torch.mps.synchronize()
+                elif src.numel():
                     out.index_add_(0, dst, x.feats[src] @ weights[:, index].T)
         if self.conv.bias is not None:
             out = out + self.conv.bias

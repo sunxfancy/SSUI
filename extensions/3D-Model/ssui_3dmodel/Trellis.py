@@ -49,13 +49,14 @@ class TrellisModel:
             os.environ.setdefault("SPARSE_BACKEND", "flex_gemm")
         from trellis.pipelines.trellis_image_to_3d import TrellisImageTo3DPipeline
 
-        model = TrellisImageTo3DPipeline.from_pretrained(model_path, dinov2_repository=dinov2_repository, dinov2_weights=dinov2_weights)
+        model = TrellisImageTo3DPipeline.from_pretrained(model_path, image_cond_repo=dinov2_repository, image_cond_weights=dinov2_weights)
         if quantization != "none":
             for name in ("sparse_structure_flow_model", "slat_flow_model", "image_cond_model"):
                 quantize(model.models[name])
-        if cpu_offload:
+        from backend.runtime_offload import LoadPlan
+        if cpu_offload or any(isinstance(getattr(m, '_ssui_load_plan', None), LoadPlan) for m in model.models.values()):
             model._execution_device = torch.device("cuda")
-            ModelMemoryOptions(cpu_offload=True).configure(model.models.values(), device="cuda")
+            ModelMemoryOptions(cpu_offload=cpu_offload).configure(model.models.values(), device="cuda")
         else:
             model.cuda()
         return TrellisModel(model_path, model)
@@ -97,7 +98,6 @@ def GenModel(
             subprocess.run(command, check=True)
             return Mesh(trimesh.load(root / 'mesh.glb', force='mesh', process=False))
 
-    from trellis.utils import postprocessing_utils
     print("GenModel executed")
     print("seed:", config["seed"])
     print("preprocess_image:", config["preprocess_image"])

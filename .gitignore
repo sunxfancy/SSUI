@@ -13,6 +13,7 @@ test_env/
 /resources/
 /log/
 /tests/e2e/test-results/
+/tests/integration/test-results/
 /models/
 
 *.safetensors
@@ -45,3 +46,7 @@ desktop/src-tauri/workflow/txt2img/
 # Native test build cache (directory or local symlink)
 /desktop/src-tauri/target
 /.yarn-cache/
+
+# Local model validation caches and retained media
+/.runtime-cache/
+/artifacts/

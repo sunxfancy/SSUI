@@ -38,7 +38,15 @@ class BasePipeline(torch.nn.Module):
             self.device = device
         if dtype is not None:
             self.torch_dtype = dtype
-        super().to(*args, **kwargs)
+        from backend.runtime_offload import finalize_pipeline, is_managed
+        finalize_pipeline(self)
+        if any(is_managed(m) for m in self.children()):
+            for child in self.children():
+                if not is_managed(child):
+                    child.to(*args, **kwargs)
+            self.vram_management_enabled = True
+        else:
+            super().to(*args, **kwargs)
         return self
 
 
@@ -97,6 +105,8 @@ class BasePipeline(torch.nn.Module):
         if self.vram_management_enabled:
             # offload models
             for name, model in self.named_children():
+                if getattr(model, "_ssui_residency", None):
+                    continue
                 if name not in model_names:
                     if hasattr(model, "vram_management_enabled") and model.vram_management_enabled:
                         for module in model.modules():
@@ -107,6 +117,8 @@ class BasePipeline(torch.nn.Module):
             empty_device_cache(self.device)
             # onload models
             for name, model in self.named_children():
+                if getattr(model, "_ssui_residency", None):
+                    continue
                 if name in model_names:
                     if hasattr(model, "vram_management_enabled") and model.vram_management_enabled:
                         for module in model.modules():
@@ -197,7 +209,8 @@ class ModelConfig:
             # Download
             if self.local_model_path is None:
                 self.local_model_path = "./models"
-            if not skip_download:
+            offline = os.environ.get("HF_HUB_OFFLINE", "").lower() in ("1", "true", "yes")
+            if not skip_download and not offline:
                 downloaded_files = glob.glob(self.origin_file_pattern, root_dir=os.path.join(self.local_model_path, self.model_id))
                 if self.download_resource.lower() == "modelscope":
                     snapshot_download(
@@ -228,6 +241,8 @@ class ModelConfig:
                 self.path = os.path.join(self.local_model_path, self.model_id, self.origin_file_pattern)
             else:
                 self.path = glob.glob(os.path.join(self.local_model_path, self.model_id, self.origin_file_pattern))
+            if offline and (not self.path or (is_folder and not os.path.isdir(self.path))):
+                raise FileNotFoundError(f"Missing offline weights: {self.model_id}/{self.origin_file_pattern}")
             if isinstance(self.path, list) and len(self.path) == 1:
                 self.path = self.path[0]
 

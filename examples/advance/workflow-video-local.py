@@ -11,10 +11,12 @@ from ssui_video.Wan22 import (
     Wan22I2VA14BModel,
     Wan22I2VA14BImageToVideo,
 )
-from ssui_video.LTX2 import LTX2TextToVideo, LTX2ImageToVideo
+from ssui_video.LTX2 import LTX2TextToVideo, LTX2ImageToVideo, LTXAdapters
 from ssui_video.MiniMaxH3 import H3TextToVideo, H3ImageToVideo
 from ssui_video.Hunyuan import HunyuanImageToVideoModel, HunyuanImageToVideo
 from ssui_video.CogVideo import CogVideoModel, CogVideoTextToVideo
+from ssui_video.Hunyuan15 import Hunyuan15Generate
+from ssui_video.LongCat import LongCatGenerate
 
 config = SSUIConfig()
 
@@ -116,16 +118,16 @@ def img2vid_wan22_a14b(image: Image, prompt: Prompt, negative_prompt: Prompt, en
 
 
 @workflow
-def txt2vid_ltx25(prompt: Prompt, negative_prompt: Prompt) -> Video:
+def txt2vid_ltx25(prompt: Prompt, negative_prompt: Prompt, adapters: LTXAdapters = None) -> Video:
     """LTX-2.5 文生视频（独立 LTX venv + 官方 ltx_pipelines，约 66GiB 权重）。"""
-    video = LTX2TextToVideo(config("Generate Video"), prompt, negative_prompt)
+    video = LTX2TextToVideo(config("Generate Video"), prompt, negative_prompt, adapters)
     return Video("mp4", video, fps=24)
 
 
 @workflow
-def img2vid_ltx25(image: Image, prompt: Prompt, negative_prompt: Prompt) -> Video:
+def img2vid_ltx25(image: Image, prompt: Prompt, negative_prompt: Prompt, adapters: LTXAdapters = None) -> Video:
     """LTX-2.5 图生视频（需全量 dev 权重，独立 LTX venv）。"""
-    video = LTX2ImageToVideo(config("Generate Video"), image, prompt, negative_prompt)
+    video = LTX2ImageToVideo(config("Generate Video"), image, prompt, negative_prompt, adapters)
     return Video("mp4", video, fps=24)
 
 
@@ -139,3 +141,38 @@ def txt2vid_h3(prompt: Prompt) -> Video:
 def img2vid_h3(image: Image, prompt: Prompt, last_image: Image = None) -> Video:
     """MiniMax H3 图生视频（fl2va，可选尾帧，768p + 原生音频，独立 H3 venv）。"""
     return H3ImageToVideo(config("Generate Video"), image, prompt, last_image)
+
+
+@workflow
+def txt2vid_hunyuan15(prompt: Prompt, negative_prompt: Prompt) -> Video:
+    """HunyuanVideo 1.5 480p 文生视频。"""
+    frames = Hunyuan15Generate(config("HunyuanVideo 1.5"), prompt, negative_prompt)
+    return Video("mp4", frames, fps=24)
+
+
+@workflow
+def img2vid_hunyuan15(image: Image, prompt: Prompt, negative_prompt: Prompt) -> Video:
+    """HunyuanVideo 1.5 480p 图生视频。"""
+    frames = Hunyuan15Generate(config("HunyuanVideo 1.5"), prompt, negative_prompt, image=image)
+    return Video("mp4", frames, fps=24)
+
+
+@workflow
+def txt2vid_longcat(prompt: Prompt, negative_prompt: Prompt) -> Video:
+    """LongCat-Video 文生视频。"""
+    frames = LongCatGenerate(config("LongCat"), prompt, negative_prompt)
+    return Video("mp4", frames, fps=15)
+
+
+@workflow
+def img2vid_longcat(image: Image, prompt: Prompt, negative_prompt: Prompt) -> Video:
+    """LongCat-Video 首帧图生视频。"""
+    frames = LongCatGenerate(config("LongCat"), prompt, negative_prompt, image=image)
+    return Video("mp4", frames, fps=15)
+
+
+@workflow
+def extend_longcat(video: Video, prompt: Prompt, negative_prompt: Prompt) -> Video:
+    """LongCat-Video 续写，输出新增片段，不重复参考帧。"""
+    frames = LongCatGenerate(config("LongCat"), prompt, negative_prompt, video=video)
+    return Video("mp4", frames, fps=15)

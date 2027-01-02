@@ -1,4 +1,4 @@
-"""Run actual HoloPart weights on a native Windows HIP GPU; no CPU fallback."""
+"""Run actual HoloPart weights on a native Windows CUDA or HIP GPU; no CPU fallback."""
 import argparse
 import json
 import sys
@@ -10,8 +10,8 @@ def run(args):
     import numpy as np
     import torch
     import trimesh
-    if sys.platform != 'win32' or not torch.version.hip or not torch.cuda.is_available():
-        raise RuntimeError('HoloPart requires native Windows ROCm PyTorch')
+    if sys.platform != 'win32' or not (torch.version.hip or torch.version.cuda) or not torch.cuda.is_available():
+        raise RuntimeError('HoloPart requires native Windows CUDA or ROCm PyTorch')
     sys.path.insert(0, str(args.root))
     from scripts.inference_holopart import prepare_data, run_holopart
     from holopart.pipelines.pipeline_holopart import HoloPartPipeline
@@ -56,14 +56,16 @@ def run(args):
     from holopart_geometry import prepare
     preparation = prepare(args.output)
     torch.cuda.synchronize()
-    import diso, torch_cluster
+    import torch_cluster
+    import importlib.util
+    diso = importlib.util.find_spec("diso")
     report = {'input_parts': len(parts), 'output_parts': len(completed.geometry),
         'steps': args.steps, 'seed': args.seed, 'octree_depth': args.depth,
         'normalization': {'center': center.tolist(), 'scale': scale}, 'parts': report_parts,
         'seconds': time.monotonic() - start, 'preparation': preparation,
-        'runtime': {'backend': 'native-rocm', 'torch': torch.__version__, 'hip': torch.version.hip,
+        'runtime': {'backend': 'native-rocm' if torch.version.hip else 'native-cuda', 'torch': torch.__version__, 'hip': torch.version.hip,
             'device_name': torch.cuda.get_device_name(), 'peak_gpu_bytes': torch.cuda.max_memory_allocated(),
-            'diso': diso.__file__, 'torch_cluster': torch_cluster.__file__}}
+            'diso': diso.origin if diso else None, 'torch_cluster': torch_cluster.__file__}}
     (args.output / 'completion.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
     print(json.dumps(report, indent=2), flush=True)
 

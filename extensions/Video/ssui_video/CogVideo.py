@@ -1,3 +1,4 @@
+import os
 from backend.lora import validate_lora, apply_manager_lora
 from ssui.model_memory import ModelMemoryOptions, configure_diffsynth_manager, run_pipeline
 from backend.quantization.workflow import int8_quantizer, quantize_manager_components
@@ -27,12 +28,14 @@ class CogVideoModel:
             torch_dtype=runtime["torch_dtype"],
             device="cpu" if options.cpu_offload or quantization != "none" else device,
         )
-        download_models(["CogVideoX-5B"])
+        local = os.getenv("SSUI_VIDEO_LOCAL")
+        if not local:
+            download_models(["CogVideoX-5B"])
         model_manager.load_models(
             [
-                "models/CogVideo/CogVideoX-5b/transformer",
-                "models/CogVideo/CogVideoX-5b/text_encoder",
-                "models/CogVideo/CogVideoX-5b/vae/diffusion_pytorch_model.safetensors",
+                os.path.join(local or "models/CogVideo/CogVideoX-5b", "transformer"),
+                os.path.join(local or "models/CogVideo/CogVideoX-5b", "text_encoder"),
+                os.path.join(local or "models/CogVideo/CogVideoX-5b", "vae/diffusion_pytorch_model.safetensors"),
             ],
         )
         apply_manager_lora(model_manager, lora_path, lora_weight)

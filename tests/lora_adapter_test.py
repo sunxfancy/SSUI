@@ -43,6 +43,20 @@ class LoraTests(unittest.TestCase):
             apply_dit_lora(model, self.path, -0.5)
         torch.testing.assert_close(model.proj(torch.ones(1, 3)), torch.full((1, 2), -1.5))
 
+    def test_stack_preflights_all_shapes_before_merge(self):
+        model = torch.nn.Module()
+        model.proj = torch.nn.Linear(3, 2, bias=False)
+        before = model.proj.weight.detach().clone()
+        invalid = Path(self.path).with_name("bad.safetensors")
+        self.addCleanup(invalid.unlink)
+        save_file({**self.state, "proj.lora_A.default.weight": torch.ones(1, 4)}, str(invalid))
+        with patch.dict(sys.modules, self.modules), self.assertRaisesRegex(ValueError, "shape"):
+            apply_dit_lora(model, [self.path, str(invalid)], [1, -.5])
+        torch.testing.assert_close(model.proj.weight, before)
+        with patch.dict(sys.modules, self.modules):
+            apply_dit_lora(model, [self.path, self.path], [1, -.5])
+        torch.testing.assert_close(model.proj.weight, before + .5)
+
     def test_fp8_storage_merge_uses_float_arithmetic(self):
         model = torch.nn.Module()
         model.proj = torch.nn.Linear(3, 2, bias=False).to(torch.float8_e4m3fn)
@@ -113,15 +127,14 @@ class LoraTests(unittest.TestCase):
         module = load_adapter("extensions/Video/ssui_video/Wan22.py", {
             **fixtures.modules, "diffsynth.utils": utils,
             "diffsynth.pipelines.wan_video_new": wan})
-        for name in ("Wan22T2VA14BModel", "Wan22I2VA14BModel"):
+        for name, task in (("Wan22T2VA14BModel", "t2v"), ("Wan22I2VA14BModel", "i2v")):
             events = Mock()
             pipe.enable_vram_management = events.offload
-            with patch.object(module, "apply_dit_lora", events.lora):
+            with patch.object(module, "apply_wan_pair", events.pair):
                 getattr(module, name).load(high_noise_lora_path=self.path, high_noise_lora_weight=0.3,
                                           low_noise_lora_path=self.path, low_noise_lora_weight=-0.7)
-            self.assertEqual(events.mock_calls[0].args, (pipe.dit, self.path, 0.3))
-            self.assertEqual(events.mock_calls[1].args, (pipe.dit2, self.path, -0.7))
-            self.assertEqual(events.mock_calls[2][0], "offload")
+            events.pair.assert_called_once_with(pipe.dit, pipe.dit2, self.path, 0.3, self.path, -0.7, task)
+            self.assertEqual([event[0] for event in events.mock_calls], ["pair", "offload"])
 
     def test_flux2_lora_does_not_mutate_cached_base(self):
         from tests.flux2_test import _FakePipeline

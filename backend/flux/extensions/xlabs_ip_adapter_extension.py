@@ -32,7 +32,7 @@ class XLabsIPAdapterExtension:
         first_step = math.floor(self._begin_step_percent * total_num_timesteps)
         last_step = math.ceil(self._end_step_percent * total_num_timesteps)
 
-        if timestep_index < first_step or timestep_index > last_step:
+        if timestep_index < first_step or timestep_index >= last_step:
             return 0.0
 
         if isinstance(self._weight, list):

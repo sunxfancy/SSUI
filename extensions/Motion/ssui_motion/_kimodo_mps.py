@@ -91,7 +91,7 @@ def main():
     base=Path(os.environ.get('SSUI_KIMODO_TEXT_ENCODER_BASE',root/'text-base'))
     adapter=Path(os.environ.get('SSUI_KIMODO_TEXT_ENCODER_ADAPTER',root/'text-adapter'))
     if not (base/'model.safetensors').is_file() or not (adapter/'adapter_model.safetensors').is_file():
-        raise RuntimeError('Missing local LLM2Vec safetensors. Run yarn test:kimodo:smoke --download-only; see Motion/Readme.md for encoder provenance.')
+        raise RuntimeError('Missing local LLM2Vec safetensors. Run yarn test:kimodo:smoke --download-only; see Motion/README.md for encoder provenance.')
     os.environ['CHECKPOINT_DIR']=str(root)
     from _kimodo_streaming import encode_streamed
     text_device=os.environ.get('TEXT_ENCODER_DEVICE','mps')

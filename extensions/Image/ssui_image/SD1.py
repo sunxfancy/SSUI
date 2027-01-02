@@ -1,8 +1,11 @@
-from typing import Optional,List
+from typing import List, Optional, Union
 from pathlib import Path
+from backend.image_adapters import Reference, control_image, validate_range
+from backend.lora import checkpoints, with_loras
 import PIL
 from ssui.config import SSUIConfig
 from .api.conditioning import BasicConditioningInfo, create_conditioning
+from .control_stack import control_fields
 from .api.denoise import ApplyRange, ControlNet, decode_latents, denoise_image
 from .api.model import (
     ModelLoaderService,
@@ -50,9 +53,12 @@ class SD1Model:
         self.vae = vae
 
     @staticmethod
-    def load(path: str, *, quantization: str = "none", cpu_offload: bool = False) -> "SD1Model":
+    def load(path: str, *, quantization: str = "none", cpu_offload: bool = False,
+             lora_path="", lora_weight=1.0) -> "SD1Model":
         unet, clip, vae = load_model(getModelLoader(quantization, cpu_offload), path)
-        return SD1Model(path, unet, clip, vae)
+        model = SD1Model(path, unet, clip, vae)
+        adapters = [SD1Lora.load_one(name, scale) for name, scale in checkpoints(lora_path, lora_weight)]
+        return with_loras(model, adapters, "unet", "clip") if adapters else model
 
 
 class SD1Condition:
@@ -130,6 +136,10 @@ class SD1Lora:
         return sd1lora
 
 
+class SD1IPAdapter(Reference):
+    pass
+
+
 class SD1ControlNet:
     """SD1.5 ControlNet workflow node.
 
@@ -169,9 +179,11 @@ class SD1ControlNet:
         resize_mode: str = "just_resize",
         begin_step_percent: float = 0.0,
         end_step_percent: float = 1.0,
+        preprocess: str = "none",
     ) -> "SD1ControlNet":
+        validate_range(weight, begin_step_percent, end_step_percent)
+        image = control_image(image_path, preprocess)
         controlnet = load_controlnet(getModelLoader(), Path(path))
-        image = PIL.Image.open(image_path).convert("RGB")
         return SD1ControlNet(
             path=path,
             image_path=image_path,
@@ -183,6 +195,12 @@ class SD1ControlNet:
             begin_step_percent=begin_step_percent,
             end_step_percent=end_step_percent,
         )
+
+    @staticmethod
+    def load_many(controls: list[dict]) -> list["SD1ControlNet"]:
+        if not controls:
+            raise ValueError("At least one ControlNet is required")
+        return [SD1ControlNet.load(**item) for item in controls]
 
     def to_api_field(self) -> ControlNet:
         if self.controlnet is None or self.image is None:
@@ -207,14 +225,8 @@ def SD1MergeLora(
     loraModel: List[SD1Lora]
 ):
     if config.is_prepare():
-        return SD1Model(config("Add Empty Lora to SD1"))
-
-    print("SD1MergeLora executed")
-
-    model.unet.loras = loraModel
-    model.clip.loras = loraModel
-    
-    return model
+        return SD1Model()
+    return with_loras(model, loraModel, "unet", "clip")
 
 
 @param(
@@ -266,7 +278,8 @@ def SD1Denoise(
     latent: SD1Latent,
     positive: SD1Condition,
     negative: SD1Condition,
-    control: Optional[SD1ControlNet] = None,
+    control: Optional[Union[SD1ControlNet, list[SD1ControlNet]]] = None,
+    ip_adapter: Optional[SD1IPAdapter] = None,
 ):
     if config.is_prepare():
         return SD1Latent(config("Create Empty Latent"))
@@ -286,7 +299,8 @@ def SD1Denoise(
         scheduler_name=config["scheduler"],
         steps=config["steps"],
         cfg_scale=config["CFG"],
-        control=control.to_api_field() if control is not None else None,
+        control=control_fields(control),
+        ip_adapter=ip_adapter,
     )
     return SD1Latent(config("Create Empty Latent"), tensor)
 
@@ -299,10 +313,3 @@ def SD1LatentDecode(config, model: SD1Model, latent: SD1Latent):
 
     image = decode_latents(model.vae, latent.tensor)
     return Image(image)
-
-
-class SD1IPAdapter:
-    def __init__(self, config):
-        self.config = config
-
-

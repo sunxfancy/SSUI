@@ -463,3 +463,121 @@ SSUI_VENV_PATH="$PWD/.venv/video-mps" yarn test:ltx:smoke
 
 默认 128×128、9 帧；runner 禁止 CPU 回退，测试记录实际层输出设备，并由父进程
 监控系统可用内存及 swap 增长。该保护不是系统绝不会卡顿的保证。
+
+### 自动资源策略
+
+视频与 TRELLIS 3D 入口共用 SSUI 的内存、显存预算和一次性磁盘确认。
+DiffSynth 的 Wan / Wan2 / Wan2.2、CogVideo、Hunyuan、AnimateDiff 在 CPU 上加载，
+再按预算常驻显卡或使用逐层卸载；不会同时套用两套显存管理钩子。
+LTX 会根据预算调整原生 `--offload`，即使手动选择 disk 也必须通过一次性确认。
+H3 独立环境需安装 psutil，使用 Hub 权重大小元数据做预检；旧版 diffusers 缺少
+`offload_to_disk_path` 时会明确停止，请升级独立环境。
+资源策略和验证边界见 [资源监控说明](../../doc/ResourceMonitoring.zh.md)。
+
+# Blender 3D scene composite
+
+`examples/advance/workflow-video-3d-composite.py` exposes two workflows:
+`composite_existing_mesh` accepts an uploaded video and an existing `Mesh`, and
+`generate_and_composite` creates an image with Qwen-Image and a 3D mesh with
+Pixal3D before compositing it. The latter requires those models and a CUDA GPU.
+Both workflows now call `CompositeWithBlender`: OpenCV supplies feature tracks,
+Blender solves the 3D camera and renders the GLB from that camera, then the
+transparent frames are composited with the original video and audio. The output
+links to a `.blend` project and a JSON solve report with reprojection error,
+camera-frame count, and translation span. The older `Composite3DPreview` node
+remains available for a quick CPU preview.
+
+In the video uploader, click the target point on the first frame to override the
+text location suggestion. Without a click, the workflow uses an automatic
+suggestion. Set
+`SSUI_SCENE_GROUNDER_URL` to an HTTP service accepting JSON
+`{"prompt": "...", "image_jpeg_base64": "..."}` and returning
+`{"point": [x, y], "confidence": 0.0..1.0}` (normalized image coordinates).
+Without a configured vision service, the fallback uses rough spatial words and
+reports low confidence. The result preview shows the source and confidence.
+
+Blender solving requires a continuous shot with at least 12 frames, sufficient
+texture, and camera parallax. The node rejects low-quality solves rather than
+substituting a 2D transform. The clicked point is placed on an estimated plane
+near reconstructed feature points; the footage does not establish absolute
+world scale. The current compositor still lacks foreground depth occlusion and
+automatic lighting match. Text-to-3D model inference is separate from the
+camera-solve acceptance test.
+
+Run the synthetic video check with `yarn test:scene-composite` in an SSUI Python
+environment containing OpenCV, trimesh, imageio, and imageio-ffmpeg.
+Run `yarn test:blender-scene` for the real Blender camera-solve/render test on
+the generated parallax clip. Set `BLENDER_EXECUTABLE` to a normal Blender binary
+or use the repository's Windows MSIX Blender launcher when installed.
+
+## HunyuanVideo 1.5 和 LongCat-Video
+
+在 `examples/advance/workflow-video-local.py` 中选择下列工作流。准备参数时不会下载模型。
+首次生成需要能访问对应模型仓库，或事先准备本地权重。
+
+| 工作流 | 输入与输出 |
+| --- | --- |
+| `txt2vid_hunyuan15` / `img2vid_hunyuan15` | 480p 文生 / 图生视频，默认 121 帧，24 fps |
+| `txt2vid_longcat` / `img2vid_longcat` | 文生 / 首帧图生视频，默认 832×480、93 帧、15 fps |
+| `extend_longcat` | 读取 Video 的内存帧或文件，用最后最多 17 帧续写，仅返回新增片段 |
+
+混元 1.5 使用 Diffusers 的 HunyuanVideo15Pipeline 和 HunyuanVideo15ImageToVideoPipeline。
+默认从 Hugging Face 加载 `hunyuanvideo-community/HunyuanVideo-1.5-Diffusers-480p_t2v` 和
+`hunyuanvideo-community/HunyuanVideo-1.5-Diffusers-480p_i2v`。可分别设置 `SSUI_HUNYUAN15_T2V`
+和 `SSUI_HUNYUAN15_I2V` 指向含 model_index.json 的完整 Diffusers 目录。CUDA 默认启用
+模型 CPU 卸载，需要 Accelerate。旧版混元节点和权重保持独立。
+
+LongCat 通过 ModelScope 加载 `meituan-longcat/LongCat-Video/dit` 下的权重，复用
+`Wan-AI/Wan2.1-T2V-1.3B` 的 UMT5、分词器和 VAE。根目录依次取
+`SSUI_WAN_MODEL_ROOT`、`SSUI_MODEL_DIR`、`models`。参考帧等比缩放后居中裁剪。
+总帧数和参考帧数均为 4n+1，至少留出 4 帧生成空间。默认用 17 帧续写时返回 76 帧，
+拼接前请确认原片也是 15 fps 且尺寸匹配。不会自动重采样或保留音轨。
+
+用 `yarn test_on video_generation_test` 检查节点行为。将 `SSUI_RUN_VIDEO_RUNTIME_TESTS`
+设为 `1` 可额外验证工作流准备、依赖导入及小型随机权重前向计算，无需下载预训练模型。
+
+### 真实权重短片测试
+
+测试使用同一段红色玩具车提示词、种子 42、25 帧、20 步，逐个运行。默认从模型仓库加载。
+本地已有完整 Diffusers 目录时设置 `SSUI_HUNYUAN15_T2V`。LongCat 可设置
+`SSUI_LONGCAT_DIT_DIR` 指向独立的 DiT 分片目录，包含全部
+`diffusion_pytorch_model*.safetensors`，请勿混放 FP32 和 BF16 两套分片。
+使用本地文件时仍需准备上述 Wan 共享组件。PowerShell 示例假定这些文件都已就绪。
+
+```powershell
+$env:SSUI_RUN_MODEL_TESTS = "1"
+$env:SSUI_MODEL_OUTPUT_DIR = "$PWD/output/video-real"
+$env:SSUI_HUNYUAN15_T2V = "$PWD/models/Hunyuan15-t2v"
+$env:SSUI_LONGCAT_DIT_DIR = "$PWD/models/meituan-longcat/LongCat-Video/dit-bf16"
+$env:HF_HUB_OFFLINE = "1"
+yarn test_on model.local_generation_test.LocalGenerationTest.test_hunyuan15
+yarn test_on model.local_generation_test.LocalGenerationTest.test_longcat
+```
+
+每次生成后重新解码 MP4，验证帧数、尺寸和像素变化。result.json 的耗时包括模型加载和推理，
+不含 MP4 编码。峰值为 PyTorch CUDA 分配量，未计入主机内存和 CUDA 驱动开销。
+`SSUI_VIDEO_TEST_FRAMES` 和 `SSUI_VIDEO_TEST_STEPS` 可覆盖测试帧数和步数。
+
+### H3ReferenceToVideo（实验性）
+
+使用当前 SSUI Python，按顺序输入最多两张图和一个本地视频，至少一项。输出 24 fps 无声 MP4。
+将 SSUI_H3_REF_MODEL 指向包含 transformer_ref、vae、scheduler、processor、text_encoder 的完整 BF16 模型目录，默认 models/MiniMax-H3-Ref2VA。
+Dense 保留所有参考 token。CodecOPSD 启用 H.264 裁剪，可通过 SSUI_H3_REF_LORA 指定本地蒸馏 LoRA。两者使用 base 采样器、SDPA 和分块卸载，关闭 VLM 裁剪。
+Windows ROCm 实测使用 Torch 2.9.1、Transformers 4.57.6、Diffusers 0.39.0 和 Radeon AI PRO R9700。mapped 模式只读映射 BF16 权重，逐层传输到 GPU，需约 144 GB 磁盘空间。512×320、22 帧、12 个采样网格点、单张白鞋参考图、无 LoRA 的CLI 对照结果如下。两轮使用同一参考图和种子 42，每种配置各跑一次，文件缓存及顺序会影响计时。优化前后每种模式的 MP4 逐字节相同。
+
+| 模式 | 原始推理 | 优化后推理（含缓存准备） | 优化后进程总耗时 | 峰值分配变化 |
+| --- | ---: | ---: | ---: | ---: |
+| Dense | 1423.7 s | 122.5 s | 144.9 s | 12.6 → 21.1 GiB |
+| CodecOPSD | 1299.9 s | 120.8 s | 143.9 s | 12.5 → 20.9 GiB |
+
+大权重采用连续读取。无 LoRA 的 base 采样会按时间点预计算 AdaLN 投影，按可用显存和内存缓存 Transformer 块，未缓存的块按需读取。关闭 keep_alive 时，缓存限于单次去噪。Windows ROCm 还会检查系统显存计数器，无法读取时跳过额外显存缓存。
+
+节点默认开启 keep_alive。同一执行器会保留最近一次生成的子进程、模型、参考素材和提示词编码及去噪权重缓存，空闲 120 秒后释放。可修改种子，仍会重新采样。更换输入内容、提示词、模型、LoRA、模式、尺寸、帧数或步数会重建进程。需要立即归还显存时，请在生成前关闭该开关。上述配置下通过节点连续运行 CodecOPSD，首次 139.2 秒，同种子 40.9 秒，换种子 40.7 秒，峰值分配 20.9 GiB。
+
+Windows x64 在现有环境安装可选解码器（仅 CodecOPSD 需要）：
+
+```powershell
+.venv/Scripts/python.exe -m pip install --no-deps "https://github.com/Kiteretsu77/CodecOPSD/releases/download/v0.1.1/codecopsd_codec-0.1.0-cp310-abi3-win_amd64.whl#sha256=9f726ed61f1bed208e2574713d680a76ee59605ba8867a0411a47678e9affb33"
+```
+
+来源为 [CodecOPSD](https://github.com/Kiteretsu77/CodecOPSD/tree/2def493ed155260ed3340e5be4b9b963b2ea5efc) 的 Ref2VA 推理子集及 [Diffusers 0.43.0](https://github.com/huggingface/diffusers/tree/v0.43.0) 的 H3 模块，均适用 codecopsd_runtime/LICENSE。SSUI 修改了模块导入、裁剪开关、单设备执行和 Transformers 4.x 兼容逻辑。模型和原生解码器单独获取。

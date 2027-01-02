@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -25,7 +26,7 @@ def main():
     if not 32 <= args.resolution <= 256:
         parser.error('resolution must be between 32 and 256')
     from huggingface_hub import hf_hub_download
-    root = ROOT / 'models/triposr'
+    root = Path(os.environ.get("SSUI_MODEL_DIR", ROOT / "models")) / "triposr"
     for filename in ('config.yaml', 'model.ckpt'):
         hf_hub_download('stabilityai/TripoSR', filename, revision=REVISION, local_dir=root, local_files_only=args.local_files_only)
     hf_hub_download('facebook/dino-vitb16', 'config.json', revision=DINO_REVISION,

@@ -6,19 +6,31 @@ from pathlib import Path
 def prepare(job, minimum_area_fraction=0.001):
     import numpy as np
     import trimesh
-    import pymeshlab
+    try:
+        import pymeshlab
+    except ModuleNotFoundError as exc:
+        if exc.name != "pymeshlab":
+            raise
+        pymeshlab = None
     scene = trimesh.load(job / 'completed.glb', force='scene', process=False)
     prepared = trimesh.Scene()
     reports = []
     for name, source in scene.geometry.items():
-        ms = pymeshlab.MeshSet()
-        ms.add_mesh(pymeshlab.Mesh(source.vertices, source.faces))
-        # Remove invalid face incidence, then split singular vertices without moving them.
-        ms.meshing_remove_duplicate_faces()
-        ms.meshing_repair_non_manifold_edges(method='Remove Faces')
-        ms.meshing_repair_non_manifold_vertices(vertdispratio=0)
-        current = ms.current_mesh()
-        mesh = trimesh.Trimesh(current.vertex_matrix(), current.face_matrix(), process=False)
+        if pymeshlab is None:
+            # Validate the same edge and area limits below. Never discard
+            # non-manifold faces silently when MeshLab is unavailable.
+            mesh = source.copy()
+            mesh.update_faces(mesh.unique_faces() & mesh.nondegenerate_faces())
+            mesh.remove_unreferenced_vertices()
+        else:
+            ms = pymeshlab.MeshSet()
+            ms.add_mesh(pymeshlab.Mesh(source.vertices, source.faces))
+            # Remove invalid face incidence, then split singular vertices without moving them.
+            ms.meshing_remove_duplicate_faces()
+            ms.meshing_repair_non_manifold_edges(method='Remove Faces')
+            ms.meshing_repair_non_manifold_vertices(vertdispratio=0)
+            current = ms.current_mesh()
+            mesh = trimesh.Trimesh(current.vertex_matrix(), current.face_matrix(), process=False)
         components = mesh.split(only_watertight=False, repair=False)
         kept = [c for c in components if c.area >= mesh.area * minimum_area_fraction and len(c.faces) >= 8]
         if not kept:
@@ -39,7 +51,8 @@ def prepare(job, minimum_area_fraction=0.001):
     prepared.export(str(job / 'prepared.glb'))
     report = {'minimum_component_area_fraction': minimum_area_fraction, 'minimum_component_faces': 8,
               'maximum_removed_area_fraction_per_part': 0.025, 'parts': reports,
-              'note': 'Raw completion retained. Duplicate/nonmanifold faces and small generated islands removed; singular vertices split, no caps.'}
+              'cleanup': 'pymeshlab' if pymeshlab else 'trimesh',
+              'note': 'Raw completion retained. Duplicate/nonmanifold faces and small generated islands removed; singular vertices split, no caps.' if pymeshlab else 'Raw completion retained. Removed duplicate and degenerate faces and small islands. No vertex splitting or caps.'}
     (job / 'preparation.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
     return report
 

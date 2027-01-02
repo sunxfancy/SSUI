@@ -3,6 +3,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest.mock import patch
 
 from PIL import Image as PILImage
 
@@ -40,15 +41,12 @@ class FakeGenModel:
         self._model = FakeExportable()
 
 
-def _install_trellis_stubs():
-    """向 sys.modules 注入 trellis / ssui_3dmodel 假模块。
+def _trellis_stubs():
+    """构造 trellis / ssui_3dmodel 假模块。
 
     vendored trellis 依赖 kaolin 等包，部分平台（如 macOS）没有对应 wheel，
     这里用假模块替代，只验证 3D 管线与导出流程的契约。
     """
-    if "trellis.pipelines" in sys.modules:
-        return
-
     trellis = types.ModuleType("trellis")
     trellis.__path__ = []
     pipelines = types.ModuleType("trellis.pipelines")
@@ -66,22 +64,19 @@ def _install_trellis_stubs():
     trellis_module.TrellisModel = FakeTrellisModel
     trellis_module.GenModel = FakeGenModel
 
-    sys.modules.update(
-        {
-            "trellis": trellis,
-            "trellis.pipelines": pipelines,
-            "trellis.utils": utils,
-            "trellis.utils.render_utils": render_utils,
-            "trellis.utils.postprocessing_utils": postprocessing_utils,
-            "ssui_3dmodel": ssui_3dmodel,
-            "ssui_3dmodel.Trellis": trellis_module,
-        }
-    )
+    return {
+        "trellis": trellis,
+        "trellis.pipelines": pipelines,
+        "trellis.utils": utils,
+        "trellis.utils.render_utils": render_utils,
+        "trellis.utils.postprocessing_utils": postprocessing_utils,
+        "ssui_3dmodel": ssui_3dmodel,
+        "ssui_3dmodel.Trellis": trellis_module,
+    }
 
 
-_install_trellis_stubs()
-
-
+# Keep the fake SDK out of discovery and restore the real package after each test.
+@patch.dict(sys.modules, _trellis_stubs())
 class TrellisWorkflowTest(unittest.TestCase):
     """给定假 Trellis 输出，验证 3D 管线与导出流程能跑通。"""
 

@@ -141,6 +141,8 @@ class TaskScheduler:
 
     def add_task(self, task: Task) -> str:
         """添加新任务"""
+        if task.task_id in self.tasks:
+            raise ValueError("Task ID already exists")
         self.tasks[task.task_id] = task
         self.task_completion_events[task.task_id] = asyncio.Event()
         self.all_tasks_completion_event.clear()
@@ -170,6 +172,17 @@ class TaskScheduler:
     def get_all_tasks(self) -> List[Task]:
         """获取所有任务"""
         return list(self.tasks.values())
+
+    async def cancel_pending_task(self, task_id: str) -> Optional[Task]:
+        """Cancel only unassigned work. The queue skips non-pending entries."""
+        task = self.tasks.get(task_id)
+        if task is None or task.status != TaskStatus.PENDING:
+            return None
+        task.status = TaskStatus.CANCELLED
+        task.completed_at = str(datetime.now())
+        await self._set_task_completion_event(task_id)
+        await self._check_all_tasks_completion()
+        return task
 
     def remove_task(self, task_id: str) -> bool:
         """移除一个已结束的任务（completed/failed/cancelled）。"""
@@ -386,5 +399,6 @@ class TaskScheduler:
         else:
             await self.task_completion_events[task_id].wait()
         
-        return self.tasks[task_id]
+        # A client can clear terminal tasks before the waiter resumes.
+        return task
 

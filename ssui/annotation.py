@@ -6,15 +6,19 @@ callables = []
 
 # 用于记录 API 的装饰器
 def workflow(func):
-    # RestrictedPython and postponed annotations may provide strings. Resolve
-    # them in the workflow's namespace before exposing types to the UI.
-    signature = inspect.signature(func, eval_str=True)
+    signature = inspect.signature(func)
+    # Resolve postponed names without evaluating expressions from sandboxed scripts.
+    def resolve(annotation):
+        if isinstance(annotation, str) and annotation.isidentifier():
+            return func.__globals__.get(annotation, annotation)
+        return annotation
+
     param_types = {
-        param.name: param.annotation
+        param.name: resolve(param.annotation)
         for param in signature.parameters.values()
     }
     # 获取返回类型
-    return_type = signature.return_annotation
+    return_type = resolve(signature.return_annotation)
 
     # 将 API 添加到 callables 列表
     callables.append((func, param_types, return_type))

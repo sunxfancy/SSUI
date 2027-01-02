@@ -68,4 +68,27 @@ def get_dense_attrs(coords : torch.Tensor, feats : torch.Tensor, res : int, sdf_
 
 def get_defomed_verts(v_pos : torch.Tensor, deform : torch.Tensor, res):
     return v_pos / res - 0.5 + (1 - 1e-8) / (res * 2) * torch.tanh(deform)
-        
+
+
+def surface_grid(v_pos, v_attrs, coords, weights, res):
+    """Keep only sign-changing cells, including neighbors outside the sparse input."""
+    inside = torch.zeros((res + 1,) * 3, dtype=torch.bool, device=v_pos.device)
+    inside[tuple(v_pos.T)] = v_attrs[:, 0] < 0
+    origin = inside[:-1, :-1, :-1]
+    surface = torch.zeros_like(origin)
+    for i, j, k in cube_corners[1:].tolist():
+        surface.logical_or_(origin != inside[i:i+res, j:j+res, k:k+res])
+    cells = surface.nonzero().int()
+    vertices, cubes = construct_voxel_grid(cells)
+
+    def gather(points, values, selected, size, sdf=False):
+        # Row zero represents a missing cell or vertex in the original dense grid.
+        lookup = torch.zeros((size,) * 3, dtype=torch.int32, device=points.device)
+        lookup[tuple(points.T)] = torch.arange(1, len(points)+1, dtype=torch.int32, device=points.device)
+        default = values.new_zeros((1, values.shape[1]))
+        if sdf:
+            default[0, 0] = 1
+        return torch.cat((default, values))[lookup[tuple(selected.T)].long()].float()
+
+    return (vertices, cubes, cells, gather(v_pos, v_attrs, vertices, res+1, True),
+            gather(coords, weights, cells, res))

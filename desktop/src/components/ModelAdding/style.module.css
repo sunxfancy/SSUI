@@ -1,4 +1,4 @@
-.ModelAdding {
-    margin-top: 20px;
-    padding: 0 20px 0;
-}
+.ModelAdding { height:100%; overflow:auto; padding:0 18px 18px; box-sizing:border-box; }
+.header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:16px 0; }
+.header h2 { margin:0; font-size:20px; font-weight:600; }
+.ModelAdding > div > :global(.bp6-tabs) > :global(.bp6-tab-list) { overflow-x:auto; }

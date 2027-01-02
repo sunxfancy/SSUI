@@ -96,3 +96,29 @@ node scripts/smoke_app.cjs desktop/src-tauri/target/aarch64-pc-windows-msvc/debu
 进程启动冒烟仅检查缺少 DLL 或立即崩溃等问题，不替代安装器、桌面内各项交互及所有模型验收。
 
 本轮临时验证服务已关闭，浏览器测试使用的临时模型登记已移除；权重和生成文件保留，可通过上述命令复现。
+
+## Windows ARM64 CUDA 第三方推理源码
+
+先通过 `SSUI_VENV_PATH` 指定能运行 CUDA 的原生 ARM64 Python 和 PyTorch。此流程复用 SSUI 基础依赖，不提供驱动、PyTorch、三维原生算子或模型权重。Windows ARM64 上执行以下命令，Linux 的安装入口保持原行为。
+
+```powershell
+yarn install:native
+yarn test:arm64-models
+```
+
+安装器 [arm64_sources.py](../dependencies/arm64_sources.py) 克隆公开仓库到 `.build/arm64-sources`，按提交号检出，跳过 LFS 示例和权重。首次克隆在临时目录应用补丁，成功后发布。再次执行复用已有目录，检查提交和补丁，保留无关修改。提交不符或补丁冲突时停下，先备份该目录再重新安装。版本锁定见安装器的 `MODELS`。
+
+可用 `yarn install:arm64-models h3` 单独安装，或用 `yarn install:arm64-models all --sources-only` 只准备源码。音频和视频额外包按 [依赖清单](../dependencies/requirements-arm64-models.txt) 安装到独立 site，优先使用本地 uv，缺少 uv 时调用当前 Python 的 pip。清单仅包含基于已有 CUDA 环境验证的增量包。不要将 site 加到全局 PYTHONPATH。SSUI 启动器优先采用显式环境变量，其次采用本机配置和托管目录。
+
+| 安装参数 | 仓库 | 需要准备的本地资源 |
+| --- | --- | --- |
+| parts | Hunyuan3D-Part | SSUI_P3SAM_PYTHON、SSUI_P3SAM_CHECKPOINT、SSUI_SONATA_CHECKPOINT 与 SSUI_SEGMENT_SAMPLE 输入网格 |
+| holo | HoloPart | SSUI_HOLOPART_PYTHON、SSUI_HOLOPART_WEIGHTS |
+| h3 | DiffSynth-Studio | h3 目录内的 NF4、两个 VAE 和 FL2VA/processor |
+| diff | DiffRhythm | SSUI_DIFFRHYTHM_CACHE 指向含模型、VAE、MuQ、MuLan 和 XLM-R 的 HF 缓存，默认用源码内 pretrained |
+| heart | heartlib | heart 目录内的 HeartMuLa OSS 3B 和 HeartCodec |
+| ace | ACE-Step-1.5 | ace 目录内的 Turbo 权重 |
+
+三维工作进程需要包含 spconv、torch_cluster、jaxtyping 等依赖的兼容 CUDA 环境，可复用 UniRig 解释器。两个三维仓库共同使用 `yarn test:arm64-models parts` 验证。其他模型的单项测试参数和安装参数相同。离线回归默认从 `.build/remaining` 读取 h3、heart、ace 子目录，可用 `--data` 指定其他根目录。每次生成独立的 `.build/cuda-results-*`，保存日志和产物。测试失败或条件跳过会返回非零退出码。
+
+兼容补丁见 [arm64-cuda](../dependencies/patches/arm64-cuda/)。DiffRhythm 复用现有推理补丁，额外处理 Transformers、py3langid 和缓存路径。HeartMuLa 使用 SoundFile，单独加载 torchtune 推理兼容层，保留真实 torchao。P3-SAM 使用 CUDA 最远点采样。HoloPart 使用 scikit-image 等值面和 trimesh 顶点合并，不保证原有减面目标或水密性。H3 使用单独检出的 DiffSynth-Studio，不替换其他节点的内置版本。

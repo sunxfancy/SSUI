@@ -5,7 +5,7 @@
 
 | 模型 | 检查结果 / 本次修改 | 剩余验证或阻塞 |
 |---|---|---|
-| SD1 / SDXL | 已通过 `backend.util.devices.TorchDevice` 选择 MPS / CPU | 需权重与端到端生成回归 |
+| SD1 / SDXL | 已通过 `backend.util.devices.TorchDevice` 选择 MPS / CPU | 16 GiB Apple Silicon 已完成 SD1.5 512×512 和 SDXL 1024×1024 真实生成，见下方低内存复测 |
 | FLUX | 已有 MPS 精度及 RoPE 适配 | bitsandbytes NF4 / INT8 路径不能等同于 Mac 支持；当前测试清单恰好使用这些量化权重，需另设非 bnb 的 Mac 回归 |
 | OmniGen2 | vendored 实现已有 MPS 分支 | 不能据此保证全部 attention 后端或节点链路可用；需真实推理 |
 | AnimateDiff | **本次移除节点 CUDA 写死**，沿用统一设备选择；CPU 默认 float32，MPS 默认 float16 | 已在 16GB Mac 上用真实 DreamShaper 8 + AnimateDiff v2 权重完成 256×256 和 512×512、8 帧、20 步生成及 MP4 校验；更大尺寸/长视频仍需按内存验证 |
@@ -22,6 +22,31 @@
 | NVIDIA Kimodo | **SOMA-RP-v1.1 文本转动作已跑通**：逐层 MPS LLM2Vec + MPS 动作网络 | 16GB Mac，2 秒 / 60 帧 / 20 步，NPZ/BVH；文本基座使用固定社区合并版，未验证全部 G1/约束/原生后处理路径 |
 | CosyVoice | vendor 有无 CUDA 时回退 CPU 的逻辑 | CPU 路径不代表 MPS 加速，TensorRT 路径仍需 CUDA |
 | Qwen | 节点使用 Transformers `device_map="auto"`，未强制 CUDA | 需验证具体权重的远程模型代码、精度及设备映射；不能直接归类为 CUDA-only |
+
+## 16 GiB Apple Silicon 低内存复测（2026-12-22）
+
+使用 Torch 2.4.1、已缓存的本地权重，每次只启动一个模型。下表为单次观测，包含加载与导出。系统可用内存和交换空间也会受其他应用影响。
+
+| 测试 | 总耗时 | 最低可用内存 | 交换空间最大增量 |
+|---|---:|---:|---:|
+| SD1.5，512×512、30 步 | 33.7 秒 | 4.39 GiB | 0 |
+| SDXL，1024×1024、30 步 | 262.4 秒 | 2.23 GiB | 0.15 GiB |
+| Wan 2.1 T2V-1.3B，128×128、5 帧、4 步 | 39.8 秒 | 4.22 GiB | 0 |
+| Wan 2.1 T2V-1.3B，256×256、9 帧、4 步 | 51.4 秒 | 3.98 GiB | 0.32 GiB |
+| TRELLIS image-large，SSUI 工作流、8 步 | 139.5 秒 | 3.49 GiB | 0 |
+
+- 在 16 GiB 及以下的 MPS 设备上，SDXL 普通 UNet 逐层加载，LoRA 保留原加载路径。大型 AutoencoderKL 解码使用 CPU FP32 重叠分块。分块可能影响局部色彩或纹理，逐层传输也会增加耗时。
+- Wan 独立脚本分批映射 UMT5 和去噪权重。固定种子 42 的 128 像素测试在分批映射前后生成的 MP4 校验值一致。未覆盖长视频或其他模型版本。
+- TRELLIS 在 MPS 上分块处理稀疏卷积，只为穿过表面的单元构建网格属性。椅子样例导出 212845 个顶点、424088 个面的 GLB。
+
+复测命令使用项目已有的真实权重和离线配置缓存。测试时额外使用外部监控，在可用内存低于 1.5 GiB 或交换空间新增超过 2 GiB 时终止当前进程。以下命令本身不包含该监控。
+
+```bash
+SSUI_RUN_MODEL_TESTS=1 yarn test_on model.sd_model_test.TestSD1Model
+SSUI_RUN_MODEL_TESTS=1 yarn test_on model.sd_model_test.TestSDXLModel
+yarn test:wan:smoke --local-files-only --size 128 --frames 5 --steps 4
+yarn test:trellis:smoke --workflow --steps 8
+```
 
 ## 本次验证
 

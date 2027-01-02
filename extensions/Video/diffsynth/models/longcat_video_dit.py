@@ -84,9 +84,10 @@ class RotaryPositionalEmbedding(nn.Module):
         dim_t = self.head_dim - 4 * (self.head_dim // 6)
         dim_h = 2 * (self.head_dim // 6)
         dim_w = 2 * (self.head_dim // 6)
-        freqs_t = 1.0 / (self.base ** (torch.arange(0, dim_t, 2)[: (dim_t // 2)].float() / dim_t))
-        freqs_h = 1.0 / (self.base ** (torch.arange(0, dim_h, 2)[: (dim_h // 2)].float() / dim_h))
-        freqs_w = 1.0 / (self.base ** (torch.arange(0, dim_w, 2)[: (dim_w // 2)].float() / dim_w))
+        # The NumPy grids below are on CPU even inside a CUDA device context.
+        freqs_t = 1.0 / (self.base ** (torch.arange(0, dim_t, 2, device="cpu")[: (dim_t // 2)].float() / dim_t))
+        freqs_h = 1.0 / (self.base ** (torch.arange(0, dim_h, 2, device="cpu")[: (dim_h // 2)].float() / dim_h))
+        freqs_w = 1.0 / (self.base ** (torch.arange(0, dim_w, 2, device="cpu")[: (dim_w // 2)].float() / dim_w))
         grid_t = np.linspace(0, num_frames, num_frames, endpoint=False, dtype=np.float32)
         grid_h = np.linspace(0, height, height, endpoint=False, dtype=np.float32)
         grid_w = np.linspace(0, width, width, endpoint=False, dtype=np.float32)

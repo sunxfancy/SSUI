@@ -1,7 +1,7 @@
 import { Model, ModelsProvider, WatchedDirectory } from "./IModelsProvider";
 import { open } from '@tauri-apps/plugin-dialog';
 import { Message } from "ssui_components";
-import GlobalStateManager from "../services/GlobalState";
+import GlobalStateManager, { mockMode } from "../services/GlobalState";
 
 export class TauriModelsProvider implements ModelsProvider {
     private message: Message;
@@ -16,6 +16,7 @@ export class TauriModelsProvider implements ModelsProvider {
    * @returns 返回选中的目录路径
    */
   async selectDirectory(): Promise<string> {
+    if (mockMode) return "mock://models";
     try {
       const result = await open({
         directory: true,

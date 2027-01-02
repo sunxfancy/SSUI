@@ -22,6 +22,13 @@ import numpy as np
 import torch
 import mediapipe
 import diffsynth
+from diffsynth.models.model_manager import ModelManager
+with patch("backend.runtime_offload.plan_load") as plan:
+    manager = ModelManager(device="cpu")
+    plan.assert_not_called()
+    with patch.object(manager, "load_model"):
+        manager.load_models(["base.safetensors", "motion.ckpt"])
+    plan.assert_called_once_with("视频模型组", ["base.safetensors", "motion.ckpt"], manager.device)
 from diffsynth.pipelines.base import BasePipeline
 from diffsynth.vram_management.layers import WanAutoCastLayerNorm
 from diffsynth.vram_management.layers import AutoWrappedEmbedding

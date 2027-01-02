@@ -65,9 +65,8 @@ class SparseFeatures2Mesh:
         self.res = res
         self.mesh_extractor = FlexiCubes(device=device)
         self.sdf_bias = -1.0 / res
-        verts, cube = construct_dense_grid(self.res, self.device)
-        self.reg_c = cube.to(self.device)
-        self.reg_v = verts.to(self.device)
+        if torch.device(device).type != "mps":
+            self.reg_v, self.reg_c = construct_dense_grid(res, device)
         self.use_color = use_color
         self._calc_layout()
     
@@ -111,20 +110,25 @@ class SparseFeatures2Mesh:
         sdf += self.sdf_bias
         v_attrs = [sdf, deform, color] if self.use_color else [sdf, deform]
         v_pos, v_attrs, reg_loss = sparse_cube2verts(coords, torch.cat(v_attrs, dim=-1), training=training)
-        v_attrs_d = get_dense_attrs(v_pos, v_attrs, res=self.res+1, sdf_init=True)
-        weights_d = get_dense_attrs(coords, weights, res=self.res, sdf_init=False)
+        cells = None
+        if coords.device.type == "mps":
+            grid, cubes, cells, v_attrs_d, weights_d = surface_grid(v_pos, v_attrs, coords, weights, self.res)
+        else:
+            grid, cubes = self.reg_v, self.reg_c
+            v_attrs_d = get_dense_attrs(v_pos, v_attrs, res=self.res+1, sdf_init=True)
+            weights_d = get_dense_attrs(coords, weights, res=self.res, sdf_init=False)
         if self.use_color:
             sdf_d, deform_d, colors_d = v_attrs_d[..., 0], v_attrs_d[..., 1:4], v_attrs_d[..., 4:]
         else:
             sdf_d, deform_d = v_attrs_d[..., 0], v_attrs_d[..., 1:4]
             colors_d = None
             
-        x_nx3 = get_defomed_verts(self.reg_v, deform_d, self.res)
+        x_nx3 = get_defomed_verts(grid, deform_d, self.res)
         
         vertices, faces, L_dev, colors = self.mesh_extractor(
             voxelgrid_vertices=x_nx3,
             scalar_field=sdf_d,
-            cube_idx=self.reg_c,
+            cube_idx=cubes, cube_coords=cells,
             resolution=self.res,
             beta=weights_d[:, :12],
             alpha=weights_d[:, 12:20],

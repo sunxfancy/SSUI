@@ -19,7 +19,7 @@ def main():
     if args.dev:
         uvicorn.run(
             "server.server:app", host=host, port=port, reload=True,
-            reload_excludes=[os.path.abspath(path) for path in (".build", ".venv", "node_modules", ".git")],
+            reload_excludes=[".build", ".venv", "node_modules", ".git"],
         )
     else:
         from server.server import app

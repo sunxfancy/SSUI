@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/adapter-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Adapter Metadata */
+        get: operations["adapter_metadata_api_adapter_info_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/catalog": {
         parameters: {
             query?: never;
@@ -84,6 +101,23 @@ export interface paths {
          * @description Civitai 模型搜索代理：避免浏览器端 CORS，服务端透传 Civitai API。
          */
         get: operations["civitai_models_api_civitai_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controlnet/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Controlnet Preview */
+        get: operations["controlnet_preview_api_controlnet_preview_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -444,6 +478,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/preset_models/speed-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preset Speed Test
+         * @description Measure three preset sources with a bounded 100 MB sample per source.
+         */
+        post: operations["preset_speed_test_api_preset_models_speed_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/resources/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resources */
+        get: operations["resources_api_resources__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/resources/disk-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pending */
+        get: operations["pending_api_resources_disk_requests_get"];
+        put?: never;
+        /** Request Disk */
+        post: operations["request_disk_api_resources_disk_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/resources/disk-requests/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Decision */
+        get: operations["decision_api_resources_disk_requests__key__get"];
+        put?: never;
+        /** Decide */
+        post: operations["decide_api_resources_disk_requests__key__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/script": {
         parameters: {
             query?: never;
@@ -455,6 +562,177 @@ export interface paths {
         get: operations["script_api_script_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/edges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edges */
+        post: operations["edges_api_studio_edges_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start */
+        post: operations["start_api_studio_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/jobs/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_api_studio_jobs__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/jobs/{key}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Control */
+        post: operations["control_api_studio_jobs__key___action__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/video/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History */
+        get: operations["history_api_studio_video_jobs_get"];
+        put?: never;
+        /** Generate */
+        post: operations["generate_api_studio_video_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/video/jobs/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_api_studio_video_jobs__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/video/jobs/{key}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancel_api_studio_video_jobs__key__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/video/jobs/{key}/video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Video */
+        get: operations["video_api_studio_video_jobs__key__video_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/video/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalog */
+        get: operations["catalog_api_studio_video_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/video/models/{key}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Manage */
+        post: operations["manage_api_studio_video_models__key___action__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -838,6 +1116,33 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Adapter */
+        Adapter: {
+            /** Path */
+            path: string;
+            /**
+             * Weight
+             * @default 1
+             */
+            weight: number;
+        };
+        /** AdapterMetadata */
+        AdapterMetadata: {
+            /** Base */
+            base: string | null;
+            /** Preview */
+            preview: string | null;
+            /** Rank */
+            rank: string | null;
+            /** Steps */
+            steps: string | null;
+            /** Tags */
+            tags: string[];
+            /** Title */
+            title: string | null;
+            /** Triggers */
+            triggers: string[];
+        };
         /** Artifact */
         Artifact: {
             /** Artifactid */
@@ -993,11 +1298,41 @@ export interface components {
             /** Prompt Param */
             prompt_param: string;
         };
+        /** Decision */
+        Decision: {
+            /** Approved */
+            approved: boolean;
+        };
+        /** DiskRequest */
+        DiskRequest: {
+            /** Model */
+            model: string;
+            /** Required Bytes */
+            required_bytes: number;
+        };
         /**
          * DynamicResult
          * @description Executor-driven payload whose concrete shape is defined by a script.
          */
         DynamicResult: unknown;
+        /** Expert */
+        Expert: {
+            /**
+             * Lr
+             * @default 0.0001
+             */
+            lr: number;
+            /**
+             * Rank
+             * @default 4
+             */
+            rank: number;
+            /**
+             * Steps
+             * @default 100
+             */
+            steps: number;
+        };
         /** Generate */
         Generate: {
             /** Clientid */
@@ -1015,13 +1350,163 @@ export interface components {
             /** Recipe */
             recipe: string;
         };
+        /** Guide */
+        Guide: {
+            /**
+             * Begin
+             * @default 0
+             */
+            begin: number;
+            /**
+             * Encoder
+             * @default
+             */
+            encoder: string;
+            /**
+             * End
+             * @default 1
+             */
+            end: number;
+            /** Image */
+            image: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ControlNet" | "IP";
+            /** Path */
+            path: string;
+            /**
+             * Preprocess
+             * @default none
+             * @enum {string}
+             */
+            preprocess: "none" | "canny";
+            /**
+             * Weight
+             * @default 0.7
+             */
+            weight: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
         /** Job */
-        Job: {
+        "Job-Input": {
+            /** Base */
+            base: string;
+            /**
+             * Cfg
+             * @default 7
+             */
+            cfg: number;
+            /**
+             * Family
+             * @default SD1
+             * @enum {string}
+             */
+            family: "SD1" | "SDXL" | "Wan21" | "Wan22_5B" | "Wan22_A14B";
+            /**
+             * Frames
+             * @default 17
+             */
+            frames: number;
+            /** Guides */
+            guides?: components["schemas"]["Guide"][];
+            /**
+             * Height
+             * @default 512
+             */
+            height: number;
+            high?: components["schemas"]["Expert"];
+            /** Images */
+            images?: components["schemas"]["Sample"][];
+            /**
+             * Interval
+             * @default 0
+             */
+            interval: number;
+            /** Loras */
+            loras?: components["schemas"]["Adapter"][];
+            low?: components["schemas"]["Expert"];
+            /**
+             * Low Base
+             * @default
+             */
+            low_base: string;
+            /**
+             * Lr
+             * @default 0.0001
+             */
+            lr: number;
+            /**
+             * Mode
+             * @default generate
+             * @enum {string}
+             */
+            mode: "train" | "generate";
+            /**
+             * Name
+             * @default adapter
+             */
+            name: string;
+            /**
+             * Negative
+             * @default
+             */
+            negative: string;
+            /**
+             * Pause At
+             * @default 0
+             */
+            pause_at: number;
+            /**
+             * Prompt
+             * @default
+             */
+            prompt: string;
+            /**
+             * Rank
+             * @default 4
+             */
+            rank: number;
+            /**
+             * Resolution
+             * @default 512
+             */
+            resolution: number;
+            resume?: components["schemas"]["Resume"] | null;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+            /**
+             * Steps
+             * @default 12
+             */
+            steps: number;
+            /**
+             * Task
+             * @default t2v
+             * @enum {string}
+             */
+            task: "t2v" | "i2v";
+            /**
+             * Trigger
+             * @default
+             */
+            trigger: string;
+            /**
+             * Width
+             * @default 512
+             */
+            width: number;
+        };
+        /** Job */
+        "Job-Output": {
             /** Artifacts */
             artifacts: components["schemas"]["Artifact"][];
             /** Context */
@@ -1045,6 +1530,28 @@ export interface components {
             state: "queued" | "running" | "succeeded" | "failed" | "cancelled";
         };
         JsonValue: unknown;
+        /** Resume */
+        Resume: {
+            /** Job */
+            job: string;
+            /** Step */
+            step: number;
+        };
+        /** Sample */
+        Sample: {
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+            /** Image */
+            image: string;
+            /**
+             * Start Frame
+             * @default 0
+             */
+            start_frame: number;
+        };
         /** ScanModelsRequest */
         ScanModelsRequest: {
             /**
@@ -1148,6 +1655,59 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VideoJob */
+        VideoJob: {
+            /**
+             * First
+             * @default
+             */
+            first: string;
+            /** Frames */
+            frames: number;
+            /** Height */
+            height: number;
+            /**
+             * Last
+             * @default
+             */
+            last: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "t" | "i";
+            /** Model */
+            model: string;
+            /**
+             * Negative
+             * @default
+             */
+            negative: string;
+            /**
+             * Offload
+             * @default true
+             */
+            offload: boolean;
+            /** Prompt */
+            prompt: string;
+            /**
+             * Quantization
+             * @default none
+             * @enum {string}
+             */
+            quantization: "none" | "int8" | "fp8" | "nf4";
+            /** Seed */
+            seed: number;
+            /** Steps */
+            steps: number;
+            /**
+             * Tiled
+             * @default true
+             */
+            tiled: boolean;
+            /** Width */
+            width: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -1157,6 +1717,37 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    adapter_metadata_api_adapter_info_get: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdapterMetadata"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     catalog_api_agent_catalog_get: {
         parameters: {
             query?: {
@@ -1273,6 +1864,39 @@ export interface operations {
                 type?: string;
                 page?: number;
                 limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    controlnet_preview_api_controlnet_preview_get: {
+        parameters: {
+            query: {
+                path: string;
+                preprocess: string;
+                script_path: string;
             };
             header?: never;
             path?: never;
@@ -1508,7 +2132,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Job"];
+                    "application/json": components["schemas"]["Job-Output"];
                 };
             };
             /** @description Validation Error */
@@ -1539,7 +2163,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Job"];
+                    "application/json": components["schemas"]["Job-Output"];
                 };
             };
             /** @description Validation Error */
@@ -1570,7 +2194,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Job"];
+                    "application/json": components["schemas"]["Job-Output"];
                 };
             };
             /** @description Validation Error */
@@ -1883,6 +2507,165 @@ export interface operations {
             };
         };
     };
+    preset_speed_test_api_preset_models_speed_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    resources_api_resources__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    pending_api_resources_disk_requests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    request_disk_api_resources_disk_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decision_api_resources_disk_requests__key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_resources_disk_requests__key__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     script_api_script_get: {
         parameters: {
             query: {
@@ -1901,6 +2684,337 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScriptMeta"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edges_api_studio_edges_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Sample"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_studio_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Job-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_api_studio_jobs__key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    control_api_studio_jobs__key___action__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                action: "pause" | "resume" | "cancel" | "suspend";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    history_api_studio_video_jobs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    generate_api_studio_video_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoJob"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_api_studio_video_jobs__key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_studio_video_jobs__key__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    video_api_studio_video_jobs__key__video_get: {
+        parameters: {
+            query?: {
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    catalog_api_studio_video_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    manage_api_studio_video_models__key___action__post: {
+        parameters: {
+            query?: {
+                source?: "global" | "cn";
+            };
+            header?: never;
+            path: {
+                key: string;
+                action: "download" | "pause" | "verify";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

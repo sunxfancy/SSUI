@@ -7,7 +7,30 @@ import { MeshPreview } from './MeshPreview';
 
 type MeshQuality = { parts: number; quads: number; removed_zero_area_faces: number; regularized_faces: number;
     degenerate_export_triangles: number; boundary_edges: number; boundary_edges_away_from_input: number; nonmanifold_edges: number };
-type MeshPayload = { path?: string; format?: string; preview_path?: string; artifacts?: Record<string, string>; quality?: MeshQuality };
+type TriangleReport = {
+    gpu: string; generation_seconds: number; peak_allocated_bytes: number;
+    topology: {
+        vertices: number; faces: number; boundary_edges: number; nonmanifold_edges: number;
+        duplicate_faces: number; degenerate_faces: number; winding_consistent: boolean; watertight: boolean;
+    };
+};
+
+function TriangleQuality({ report }: { report: TriangleReport }) {
+    const t = report.topology;
+    const invalid = t.nonmanifold_edges || t.duplicate_faces || t.degenerate_faces || !t.winding_consistent;
+    return <div className="mesh-quality">
+        <div><Tag minimal intent={invalid ? 'danger' : t.watertight ? 'success' : 'warning'}>
+            {t.watertight ? '封闭网格' : '非封闭网格'}
+        </Tag> {t.vertices} 个顶点 · {t.faces} 个三角面</div>
+        <span>{report.gpu} · 生成 {report.generation_seconds.toFixed(2)} 秒 · 峰值分配 {(report.peak_allocated_bytes / 2 ** 30).toFixed(2)} GiB</span>
+        <span>非流形边 {t.nonmanifold_edges} · 重复面 {t.duplicate_faces} · 退化面 {t.degenerate_faces} · 绕序{t.winding_consistent ? '一致' : '不一致'}</span>
+        {t.boundary_edges > 0 && <Callout compact intent="warning">
+            检测到 {t.boundary_edges} 条边界边，未自动封口。
+        </Callout>}
+    </div>;
+}
+
+type MeshPayload = { path?: string; format?: string; preview_path?: string; artifacts?: Record<string, string>; quality?: MeshQuality | TriangleReport };
 
 class MeshArtifact extends IComponent<{}, { payload?: MeshPayload }> {
     protected persistedFields: 'payload'[] = ['payload'];
@@ -24,7 +47,7 @@ class MeshArtifact extends IComponent<{}, { payload?: MeshPayload }> {
         const quality = this.state.payload?.quality;
         return <div className="mesh-artifact">
             {this.state.payload?.preview_path && <MeshPreview key={this.state.payload.preview_path} path={this.state.payload.preview_path} />}
-            {quality && <div className="mesh-quality">
+            {quality && ('topology' in quality ? <TriangleQuality report={quality} /> : <div className="mesh-quality">
                 <Tag minimal intent={quality.degenerate_export_triangles ? 'danger' : 'success'}>
                     {quality.parts} 个部件 · {quality.quads} 个四边面 · 退化三角面 {quality.degenerate_export_triangles}
                 </Tag>
@@ -33,7 +56,7 @@ class MeshArtifact extends IComponent<{}, { payload?: MeshPayload }> {
                     保留 {quality.boundary_edges} 条开放边界，未自动封口。
                     {quality.boundary_edges_away_from_input > 0 && `其中 ${quality.boundary_edges_away_from_input} 条与输入边界距离较大，请查看报告。`}
                 </Callout>}
-            </div>}
+            </div>)}
             <div className="mesh-artifact-mark"><Icon icon="cube" size={34} /></div>
             <div className="mesh-artifact-copy">
                 <strong>{path.split(/[\\/]/).pop()}</strong>

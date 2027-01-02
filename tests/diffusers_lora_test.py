@@ -29,3 +29,6 @@ class DiffusersLoraTests(unittest.TestCase):
         torch.testing.assert_close(transformer.x_embedder(sample), before + 2)
         pipe.set_adapters(["ssui"], adapter_weights=[-0.25])
         torch.testing.assert_close(transformer.x_embedder(sample), before - 1)
+        pipe.unload_lora_weights()
+        apply_diffusers_lora(pipe, [str(path), str(path)], [.75, -.25])
+        torch.testing.assert_close(transformer.x_embedder(sample), before + 2)

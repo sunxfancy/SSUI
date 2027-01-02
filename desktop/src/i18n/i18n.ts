@@ -3,7 +3,7 @@ import { initReactI18next } from "react-i18next";
 import enUS from './locales/en-us.json';
 import zhCN from './locales/zh-cn.json';
 
-const locale = localStorage.getItem('locale') || 'en';
+const locale = window.localStorage?.getItem('locale') || 'en';
 
 const resources = {
   "zh": {

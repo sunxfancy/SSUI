@@ -1,12 +1,14 @@
+from backend.code_trust import trusted_extension
 import os
 import yaml
 from pydantic import BaseModel, Field
 from ss_executor.project import search_project_root
 
-from ss_executor.sandbox import Sandbox, NoSandbox
 
 class SSLoader:
     def __init__(self, use_sandbox: bool = True):
+        from ss_executor.sandbox import Sandbox, NoSandbox
+
         self.callables = []
         self.use_sandbox = use_sandbox
         self.executor = Sandbox() if use_sandbox else NoSandbox()
@@ -50,7 +52,7 @@ class SSLoader:
         if os.path.isdir(extensions_root):
             for entry in os.listdir(extensions_root):
                 extension_dir = os.path.join(extensions_root, entry)
-                if not os.path.isdir(extension_dir):
+                if not os.path.isdir(extension_dir) or not trusted_extension(extension_dir):
                     continue
                 for sub in os.listdir(extension_dir):
                     sub_path = os.path.join(extension_dir, sub)
@@ -108,6 +110,7 @@ class SSLoader:
                 break
         
         if callable:
+            self.config._config = {}  # Do not retain controls from another callable.
             self.config.set_prepared()
             params = {}
             for param in param_types:

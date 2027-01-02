@@ -1,10 +1,18 @@
 import workflowData from '../../desktop/src-tauri/workflow/data.json';
 
+export async function writeFile(_path: string, _contents: Uint8Array): Promise<void> {
+  // Offline stories never write to disk.
+}
+
 export async function readTextFile(path: string): Promise<string> {
   if (path.includes('workflow/data.json')) {
     return JSON.stringify(workflowData);
   }
   return '';
+}
+
+export async function readFile(path: string): Promise<Uint8Array> {
+  return new TextEncoder().encode(await readTextFile(path));
 }
 
 export async function copyFile(_source: string, _dest: string): Promise<void> {

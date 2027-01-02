@@ -83,7 +83,7 @@ class HEDProcessor:
     def __init__(self):
         model_path = hf_hub_download("lllyasviel/Annotators", "ControlNetHED.pth")
         self.network = ControlNetHED_Apache2()
-        self.network.load_state_dict(torch.load(model_path, map_location="cpu"))
+        self.network.load_state_dict(torch.load(model_path, map_location="cpu", weights_only=True))
         self.network.float().eval()
 
     def to(self, device: torch.device):
@@ -164,7 +164,7 @@ class HEDEdgeDetector:
     def load_model(cls, model_path: pathlib.Path) -> ControlNetHED_Apache2:
         """Load the model from a file."""
         model = ControlNetHED_Apache2()
-        model.load_state_dict(torch.load(model_path, map_location="cpu"))
+        model.load_state_dict(torch.load(model_path, map_location="cpu", weights_only=True))
         model.float().eval()
         return model
 

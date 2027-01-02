@@ -3,7 +3,8 @@ from backend.flux.extensions.regional_prompting_extension import RegionalPrompti
 from backend.flux.modules.conditioner import HFEncoder
 from backend.flux.text_conditioning import FluxTextConditioning
 from backend.model_manager.config import ModelFormat
-from backend.patches.model_patch_raw import ModelPatchRaw
+from backend.lora import encoder_patches
+from backend.patches.lora_conversions.flux_lora_constants import FLUX_LORA_CLIP_PREFIX, FLUX_LORA_T5_PREFIX
 from backend.stable_diffusion.diffusion.conditioning_data import (
     BasicConditioningInfo,
     FLUXConditioningInfo,
@@ -33,7 +34,10 @@ def create_conditioning(prompt: str, clip_model: ClipModel):
     text_encoder = clip_model.text_encoder
     tokenizer = clip_model.tokenizer
 
-    with (text_encoder.model_on_device() as (cached_weights, text_encoder),):
+    with (
+        text_encoder.model_on_device() as (cached_weights, text_encoder),
+        encoder_patches(text_encoder, clip_model.loras, "lora_te_", cached_weights),
+    ):
         tokenizer = tokenizer.model
         print("text_encoder: ", text_encoder)
         print("tokenizer: ", tokenizer)
@@ -86,6 +90,7 @@ def run_clip_compel(
     with (
         # apply all patches while the model is on the target device
         text_encoder_info.model_on_device() as (cached_weights, text_encoder),
+        encoder_patches(text_encoder, clip_model.loras, "lora_te2_" if get_pooled else "lora_te1_", cached_weights),
     ):
         assert isinstance(text_encoder, (CLIPTextModel, CLIPTextModelWithProjection))
         assert isinstance(tokenizer.model, CLIPTokenizer)
@@ -411,6 +416,9 @@ def create_flux_conditioning(prompt: str, t5_encoder: ModelT5Encoder, clip_model
             else:
                 raise ValueError(f"Unsupported model format: {t5_encoder_config.format}")
 
+            exit_stack.enter_context(encoder_patches(
+                t5_text_encoder, t5_encoder.loras, FLUX_LORA_T5_PREFIX, cached_weights, model_is_quantized
+            ))
             hf_t5_encoder = HFEncoder(t5_text_encoder, t5_tokenizer, False, t5_encoder.max_seq_length)
             prompt_embeds = hf_t5_encoder(prompt)
 
@@ -432,6 +440,9 @@ def create_flux_conditioning(prompt: str, t5_encoder: ModelT5Encoder, clip_model
             assert isinstance(clip_text_encoder, CLIPTextModel)
             assert isinstance(clip_tokenizer, CLIPTokenizer)
 
+            exit_stack.enter_context(encoder_patches(
+                clip_text_encoder, clip_model.loras, FLUX_LORA_CLIP_PREFIX, cached_weights
+            ))
             clip_encoder = HFEncoder(clip_text_encoder, clip_tokenizer, True, 77)
             pooled_prompt_embeds = clip_encoder(prompt)
 
