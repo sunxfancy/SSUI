@@ -143,7 +143,7 @@ class LoraTests(unittest.TestCase):
         self.addCleanup(Flux2.Flux2KleinModel.clear_cache)
         fake = types.SimpleNamespace(Flux2KleinPipeline=_FakePipeline)
         with patch.dict(sys.modules, {"diffusers": fake}), \
-             patch.object(Flux2, "_resolve_device", return_value="cpu"), \
+             patch.object(Flux2._capability.arguments["Flux2KleinModel.load"]["devices"], "select", return_value="cpu"), \
              patch.object(_FakePipeline, "load_lora_weights", create=True), \
              patch.object(_FakePipeline, "set_adapters", create=True):
             base = Flux2.Flux2KleinModel.load("fake/base")

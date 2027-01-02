@@ -47,7 +47,7 @@ class TestFlux2Klein(unittest.TestCase):
 
         Flux2.Flux2KleinModel.clear_cache()
         with patch.dict(sys.modules, {"diffusers": self.diffusers}), patch.object(
-            Flux2, "_resolve_device", return_value="cuda"
+            Flux2._capability.arguments["Flux2KleinModel.load"]["devices"], "select", return_value="cuda"
         ):
             first = Flux2.Flux2KleinModel.load("fake/flux2", cpu_offload=True)
             second = Flux2.Flux2KleinModel.load("fake/flux2", cpu_offload=True)

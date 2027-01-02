@@ -31,7 +31,7 @@ def int8_quantizer(mode):
     validate_quantization(mode, ("none", "int8"))
     if mode == "none":
         return lambda model: model
-    from ssui.native_quantization import quantize_model_int8
+    from backend.native_quantization import quantize_model_int8
     def apply(model):
         import torch
         sparse_types = tuple({type(layer) for layer in model.modules()

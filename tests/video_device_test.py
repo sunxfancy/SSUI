@@ -9,7 +9,7 @@ import torch
 from backend.util.devices import TorchDevice, TorchDeviceConfig
 
 
-VIDEO = Path(__file__).resolve().parents[1] / "extensions/Video/ssui_video"
+VIDEO = Path(__file__).resolve().parents[1] / "backend/plugins/video"
 
 
 def load_node(name, diffsynth):
@@ -19,6 +19,13 @@ def load_node(name, diffsynth):
     module = importlib.util.module_from_spec(spec)
     with patch.dict("sys.modules", {"diffsynth": diffsynth, "video_device_nodes": package}):
         spec.loader.exec_module(module)
+    if name == "AnimateDiff":
+        from tests.utils import load_isolated_adapter
+        adapter = VIDEO.parents[2] / "extensions/Video/ssui_video/AnimateDiff.py"
+        spec = importlib.util.spec_from_file_location("video_device_adapter", adapter)
+        module = importlib.util.module_from_spec(spec)
+        with patch.dict("sys.modules", {"diffsynth": diffsynth}):
+            load_isolated_adapter(spec, module)
     return module
 
 

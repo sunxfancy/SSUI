@@ -1,3 +1,5 @@
+from pathlib import Path
+import ast
 """Behavioral tests for dependency injection, isolation and lifecycle."""
 import unittest
 import sys
@@ -149,3 +151,150 @@ class BackendPluginsTest(unittest.TestCase):
         class Derived(adapter):
             pass
         self.assertNotIsInstance(cached, Derived)
+
+    def test_providers_do_not_import_sdk_or_other_plugin_families(self):
+        root = Path(__file__).resolve().parents[1] / "backend"
+        for path in (root / "plugins").rglob("*.py"):
+            if len(path.relative_to(root).parts) < 3:
+                continue
+            family = path.relative_to(root).parts
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                imports = ([node.module or ""] if isinstance(node, ast.ImportFrom) and not node.level else
+                    [a.name for a in node.names] if isinstance(node, ast.Import) else [])
+                for name in imports:
+                    self.assertFalse(name.split(".")[0] in ("ssui", "server", "extensions"), (path, name))
+                    if len(family) > 2 and family[0] == "plugins" and name.startswith("backend.plugins."):
+                        self.assertEqual(name.split(".")[2], family[1], (path, name))
+
+    def test_registered_plugins_do_not_import_each_other_even_in_same_family(self):
+        from importlib.util import resolve_name
+        from backend.application import MODULES
+        root = Path(__file__).resolve().parents[1]
+        entries = {f"backend.plugins.{family}.{module}"
+            for family, modules in MODULES.items() for module in modules}
+        for consumer in entries:
+            source = root.joinpath(*consumer.split(".")).with_suffix(".py")
+            for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+                imported = []
+                if isinstance(node, ast.ImportFrom):
+                    target = node.module or ""
+                    if node.level:
+                        target = resolve_name("." * node.level + target, consumer.rsplit(".", 1)[0])
+                    imported = [target, *(target + "." + alias.name for alias in node.names)]
+                elif isinstance(node, ast.Import):
+                    imported = [alias.name for alias in node.names]
+                for target in imported:
+                    self.assertFalse(target in entries and target != consumer,
+                        f"{consumer} directly imports plugin {target}; inject a contract instead")
+
+    def test_motion_nodes_use_injected_peer_providers(self):
+        from backend.application import create_application
+        from backend.contracts.media import SkeletonAnimation, Video
+        from backend.contracts.motion import PoseRecognitionOptions
+        calls = []
+        class Provider:
+            def __init__(self, result): self.result = result
+            def call(self, operation, *args, **kwargs):
+                calls.append((operation, args, kwargs))
+                return self.result
+        class Config(dict):
+            def is_prepare(self): return False
+        overlay, skeleton = Video(), SkeletonAnimation()
+        rendered = Video()
+        with create_application(external=False, services={
+            "motion.pose": Provider((overlay, skeleton)),
+            "motion.blender": Provider(rendered),
+        }) as app:
+            nodes = app.capabilities["motion.nodes"]
+            result = nodes.call("RecognizePose", Config(model_path="model.task",
+                sample_fps=12, detection_confidence=0.6, tracking_confidence=0.7,
+                smoothing=0.2, max_gap_frames=2), Video())
+            self.assertEqual(result, (overlay, skeleton))
+            self.assertIsInstance(calls[0][1][1], PoseRecognitionOptions)
+            self.assertEqual(calls[0][1][1].sample_fps, 12)
+            self.assertIs(nodes.call("RenderBlenderComparison",
+                Config(blender_executable="custom-blender"), skeleton), rendered)
+        self.assertEqual([call[0] for call in calls], ["recognize_pose", "render_blender_comparison"])
+        self.assertEqual(calls[-1][2], {"blender_executable": "custom-blender"})
+
+    def test_pixel_finishing_follows_registered_image_provider(self):
+        from unittest.mock import Mock
+        from backend.application import create_application
+        replacement = Mock()
+        replacement.call.return_value = object()
+        image = object()
+        with create_application(external=False, services={"image.PixelArt": replacement}) as app:
+            result = app.capabilities["image.pixel_finisher"](image, width=32)
+            self.assertIs(result, replacement.call.return_value)
+        replacement.call.assert_called_once_with("finalize_pixel_art_image", image, width=32)
+
+    def test_blender_uses_injected_bvh_provider(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import Mock
+        from backend.application import create_application
+        from backend.contracts.media import SkeletonAnimation
+        replacement = Mock()
+        replacement.call.side_effect = RuntimeError("replacement BVH exporter")
+        with TemporaryDirectory() as directory, create_application(external=False,
+                services={"motion.bvh": replacement}) as app:
+            animation = SkeletonAnimation(frames=[object()])
+            with self.assertRaisesRegex(RuntimeError, "replacement BVH exporter"):
+                app.capabilities["motion.blender"].call("render_blender_comparison",
+                    animation, output_dir=directory)
+            replacement.call.assert_called_once_with("export_bvh", animation, Path(directory).resolve() / "motion.bvh")
+
+    def test_workflow_applications_do_not_share_injected_capabilities(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace
+        from ss_executor.loader import SSLoader
+        class Capability:
+            def __init__(self, label): self.label = label
+            def call(self, operation, *args, **kwargs): return self.label
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "workflow.py"
+            path.write_text('from ssui import workflow, Prompt\n'
+                'from ssui.config import SSUIConfig\n'
+                'from ssui_video.MiniMaxH3 import H3TextToVideo\n'
+                'config = SSUIConfig()\n'
+                '@workflow\ndef run() -> str:\n'
+                '    return H3TextToVideo(config("H3"), Prompt("test"))\n')
+            functions = []
+            for label in ("first", "second"):
+                app = SimpleNamespace(capabilities={"video.MiniMaxH3": Capability(label)})
+                loader = SSLoader(use_sandbox=False, backend_application=app)
+                loader.load(str(path))
+                loader.Execute()
+                functions.append(loader.callables[0][0])
+            with ThreadPoolExecutor(2) as pool:
+                results = list(pool.map(lambda function: function(), functions))
+            self.assertEqual(results, ["first", "second"])
+
+
+    def test_sd1_loader_result_matches_sdk_type(self):
+        from tests.utils import add_extension_paths
+        add_extension_paths()
+        from ssui_image import SD1
+        with patch.object(SD1, "load_model", return_value=(None, None, None)):
+            model = SD1.SD1Model.load("fake")
+        self.assertIsInstance(model, SD1.SD1Model)
+
+    def test_failed_external_entry_does_not_disable_builtin_inference(self):
+        from backend.application import create_application
+        bad = Mock()
+        bad.name = "optional"
+        bad.load.side_effect = ImportError("optional dependency missing")
+        with patch("backend.plugins.registry.entry_points", return_value=[bad]):
+            with create_application() as app:
+                self.assertEqual(app.states["entry:optional"][0], PluginState.FAILED)
+                self.assertIn("image.SD1", app.capabilities)
+
+    def test_loader_is_overridable_without_a_shared_implementation(self):
+        from ssui.backend_adapter import backend_scope
+        from backend.application import create_application
+        from ssui_video import LTX2
+        replacement = Mock()
+        with create_application(services={"video.LTX2": replacement}, external=False) as app:
+            with backend_scope(app):
+                self.assertIs(LTX2.LTXAdapters.load(), replacement.call.return_value)
+        replacement.call.assert_called_once_with("LTXAdapters.load")

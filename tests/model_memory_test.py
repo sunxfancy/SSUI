@@ -1,6 +1,7 @@
 """Real CPU INT8 checks and component residency lifecycle regression tests."""
 import importlib.util
 import unittest
+from tests.utils import load_isolated_adapter
 from unittest.mock import patch
 
 import torch
@@ -175,8 +176,8 @@ class VideoLoaderMemoryTest(unittest.TestCase):
         recipes = ['none', 'int8']
         with patch.dict(sys.modules, {'diffsynth': diffsynth, 'modelscope': scope}):
             for filename, classes in cases.items():
-                path = Path(__file__).resolve().parents[1] / 'extensions/Video/ssui_video' / (filename + '.py')
-                spec = importlib.util.spec_from_file_location('ssui_video._memory_test_' + filename, path)
+                path = Path(__file__).resolve().parents[1] / 'backend/plugins/video' / (filename + '.py')
+                spec = importlib.util.spec_from_file_location('backend.plugins.video._memory_test_' + filename, path)
                 module = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(module)
                 for classname in classes:
@@ -284,11 +285,11 @@ class OtherLocalLoaderTest(unittest.TestCase):
         pipe_module.WanVideoPipeline = Pipeline
         utils = types.ModuleType('diffsynth.utils')
         utils.ModelConfig = Config
-        runtime = types.ModuleType('ssui_video._runtime')
+        runtime = types.ModuleType('backend.plugins.video._runtime')
         runtime.wan_runtime = lambda: {'device': 'cuda', 'torch_dtype': torch.bfloat16}
-        with patch.dict(sys.modules, {'diffsynth.pipelines.wan_video_new': pipe_module, 'diffsynth.utils': utils, 'ssui_video._runtime': runtime}):
-            path = Path(__file__).resolve().parents[1] / 'extensions/Video/ssui_video/Wan22.py'
-            spec = importlib.util.spec_from_file_location('ssui_video._memory_test_wan22', path)
+        with patch.dict(sys.modules, {'diffsynth.pipelines.wan_video_new': pipe_module, 'diffsynth.utils': utils, 'backend.plugins.video._runtime': runtime}):
+            path = Path(__file__).resolve().parents[1] / 'backend/plugins/video/Wan22.py'
+            spec = importlib.util.spec_from_file_location('backend.plugins.video._memory_test_wan22', path)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             recipes = ['none', 'int8']
@@ -349,7 +350,7 @@ class OtherLocalLoaderTest(unittest.TestCase):
                 path = Path(__file__).resolve().parents[1] / 'extensions' / filename
                 spec = importlib.util.spec_from_file_location('memory_test_' + classname, path)
                 module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
+                load_isolated_adapter(spec, module)
                 for recipe in recipes:
                     for offload in [False, True]:
                         with self.subTest(model=classname, quantization=recipe, offload=offload):

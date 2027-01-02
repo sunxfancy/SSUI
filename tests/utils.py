@@ -109,3 +109,15 @@ def model_output_dir(name: str):
     else:
         with tempfile.TemporaryDirectory() as tmp:
             yield tmp
+
+
+def load_isolated_adapter(spec, module):
+    """Load an SDK module and its provider under the caller's dependency stubs."""
+    from unittest.mock import patch
+    from backend.application import MODULES
+    name = Path(spec.origin).stem
+    with patch.dict(sys.modules, {spec.name: module}):
+        for family, names in MODULES.items():
+            if name in names:
+                sys.modules.pop(f"backend.plugins.{family}.{name}", None)
+        spec.loader.exec_module(module)
