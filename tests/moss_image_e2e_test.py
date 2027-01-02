@@ -36,6 +36,7 @@ class MOSSImageEndToEndTest(unittest.IsolatedAsyncioTestCase):
         torch.set_num_threads(1)
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
+        self.enterContext(patch.dict(os.environ, SSUI_TRUSTED_PROJECTS=str(self.root)))
         self.bundle = create_moss_bundle(self.root / "model")
         (self.root / "ssproject.yaml").write_text("ssui_version: 1.0.0\ndependencies: []\n", encoding="utf-8")
         self.script = self.root / "workflow.py"
@@ -52,7 +53,7 @@ class MOSSImageEndToEndTest(unittest.IsolatedAsyncioTestCase):
         app = FastAPI()
         app.state.script_service = ScriptService(self.scheduler)
         app.include_router(router)
-        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://ssui-test")
+        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1")
 
     async def shutdown(self):
         if hasattr(self, "client"):

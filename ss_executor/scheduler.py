@@ -112,6 +112,8 @@ class TaskScheduler:
             port=websocket.remote_address[1],
         )
         
+        # The executor expects the registration response before its first task.
+        executor.is_active = False
         self.executors[executor_id] = executor
         self.executor_websockets[executor_id] = websocket
 
@@ -284,6 +286,7 @@ class TaskScheduler:
             message="注册成功"
         )
         await self.executor_websockets[executor_id].send(register_response.model_dump_json())
+        self.executors[executor_id].is_active = True
         print(f"执行器 {executor_id} 已注册")
         
         self._assign_queued_tasks()
