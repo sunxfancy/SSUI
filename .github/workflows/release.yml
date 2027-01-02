@@ -206,7 +206,8 @@ jobs:
         run: python scripts/check_runtime.py --target ${{ matrix.id }}
 
       - name: Setup Rust
-        timeout-minutes: 10
+        # Intel macOS may compile the Bash prerequisite from source.
+        timeout-minutes: 30
         uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
         with:
           rustflags: ""
