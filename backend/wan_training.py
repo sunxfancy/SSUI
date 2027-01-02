@@ -129,12 +129,23 @@ def fingerprint_video(job, digest):
 def clip_tensor(path, count, size, start=0):
     import cv2
     cap = cv2.VideoCapture(str(Path(path).resolve()), cv2.CAP_FFMPEG)
+    reader = None
     try:
-        if start and not cap.set(cv2.CAP_PROP_POS_FRAMES, start):
-            raise ValueError(f"无法定位到第 {start} 帧")
+        if not cap.isOpened() or (start and not cap.set(cv2.CAP_PROP_POS_FRAMES, start)):
+            # The native Windows ARM64 OpenCV wheel has no linked FFmpeg.
+            import imageio.v2 as imageio
+            from backend.native_tools import configure_native_tools
+            configure_native_tools()
+            reader = imageio.get_reader(str(Path(path).resolve()), format="ffmpeg")
+            for _ in range(start):
+                reader.get_next_data()
         frames = []
         for _ in range(count):
-            ok, frame = cap.read()
+            if reader is None:
+                ok, frame = cap.read()
+            else:
+                frame = cv2.cvtColor(reader.get_next_data(), cv2.COLOR_RGB2BGR)
+                ok = True
             if not ok:
                 raise ValueError(f"无法解码或视频不足 {count} 帧: {path}")
             h, w = frame.shape[:2]
@@ -143,8 +154,12 @@ def clip_tensor(path, count, size, start=0):
             crop = cv2.resize(frame[y:y+d, x:x+d], (size, size), interpolation=cv2.INTER_AREA)
             frames.append(torch.from_numpy(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)))
         return torch.stack(frames).permute(3, 0, 1, 2).unsqueeze(0).float().div_(127.5).sub_(1)
+    except (IndexError, StopIteration, EOFError) as exc:
+        raise ValueError(f"Video has fewer than {start + count} frames: {path}") from exc
     finally:
         cap.release()
+        if reader is not None:
+            reader.close()
 
 
 def train_video(job, output, preview, progress, checkpoint):

@@ -3,6 +3,7 @@ import inspect
 from .config import SSUIConfig
 
 callables = []
+_SCALAR_TYPES = {t.__name__: t for t in (str, int, float, bool, bytes)}
 
 # 用于记录 API 的装饰器
 def workflow(func):
@@ -10,7 +11,7 @@ def workflow(func):
     # Resolve postponed names without evaluating expressions from sandboxed scripts.
     def resolve(annotation):
         if isinstance(annotation, str) and annotation.isidentifier():
-            return func.__globals__.get(annotation, annotation)
+            return func.__globals__.get(annotation, _SCALAR_TYPES.get(annotation, annotation))
         return annotation
 
     param_types = {

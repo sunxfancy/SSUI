@@ -35,7 +35,7 @@
 
 | 目标 | runner | 产物 |
 |---|---|---|
-| windows-x86_64 | windows-2022 | NSIS .exe |
+| windows-x86_64 | windows-latest | NSIS .exe |
 | windows-arm64 | windows-11-arm | NSIS .exe |
 | macos-x86_64 | macos-15-intel | .dmg |
 | macos-arm64 | macos-15 | .dmg |
