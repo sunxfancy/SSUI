@@ -241,7 +241,7 @@ class BackendPluginsTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "replacement BVH exporter"):
                 app.capabilities["motion.blender"].call("render_blender_comparison",
                     animation, output_dir=directory)
-            replacement.call.assert_called_once_with("export_bvh", animation, Path(directory) / "motion.bvh")
+            replacement.call.assert_called_once_with("export_bvh", animation, Path(directory).resolve() / "motion.bvh")
 
     def test_workflow_applications_do_not_share_injected_capabilities(self):
         from concurrent.futures import ThreadPoolExecutor
