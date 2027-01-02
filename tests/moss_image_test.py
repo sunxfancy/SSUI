@@ -34,7 +34,8 @@ class MOSSImageTest(unittest.TestCase):
                 p.copy_(torch.sin(torch.arange(p.numel()).float() * .17 + index).reshape(p.shape) * .15)
             for length, reference in fixture["outputs"].items():
                 ids = (torch.arange(int(length)) % fixture["config"]["vocab_size"])[None]
-                torch.testing.assert_close(model(ids)[0], torch.tensor(reference), atol=1e-6, rtol=1e-5)
+                # CPU float32 kernels on Windows can differ from the HF fixture by 1.53e-6.
+                torch.testing.assert_close(model(ids)[0], torch.tensor(reference), atol=2e-6, rtol=1e-5)
             ids = torch.tensor([[0, 1, 2, 0], [3, 4, 0, 0]])
             mask = torch.tensor([[0, 1, 1, 0], [1, 1, 0, 0]])
             encoded = model(ids, mask)
