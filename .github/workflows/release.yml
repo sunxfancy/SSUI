@@ -170,7 +170,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libglib2.0-dev pkg-config xvfb libgl1-mesa-dev libx11-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils libglib2.0-dev pkg-config xvfb libgl1-mesa-dev libx11-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
 
       - name: Download native Intel macOS wheels
         if: matrix.id == 'macos-x86_64'
