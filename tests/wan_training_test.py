@@ -53,6 +53,14 @@ class WanTrainingTests(unittest.TestCase):
             clip = clip_tensor(path, 5, 32)
             shifted = clip_tensor(path, 3, 32, start=2)
             torch.testing.assert_close(shifted, clip[:, :, 2:])
+            from unittest.mock import patch
+            with patch.object(cv2, "VideoCapture") as capture:
+                capture.return_value.isOpened.return_value = False
+                fallback = clip_tensor(path, 5, 32)
+                torch.testing.assert_close(clip_tensor(path, 3, 32, start=2), fallback[:, :, 2:])
+                self.assertTrue((fallback[0, 0].mean((1, 2)).diff() > 0).all())
+                with self.assertRaises(ValueError):
+                    clip_tensor(path, 9, 32)
             self.assertEqual(tuple(clip.shape), (1, 3, 5, 32, 32))
             self.assertTrue((clip[0, 0].mean((1, 2)).diff() > 0).all())
             with self.assertRaises(ValueError):

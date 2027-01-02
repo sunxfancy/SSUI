@@ -86,7 +86,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-2022
+          - os: windows-latest
             platform: windows
             arch: x86_64
             target: x86_64-pc-windows-msvc
@@ -319,7 +319,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-2022
+          - os: windows-latest
             platform: windows
             arch: x86_64
             target: x86_64-pc-windows-msvc
