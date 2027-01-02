@@ -53,6 +53,7 @@ PARAM_FACTORIES = {
     "ssui_image.Flux.FluxLora.load_one",
     "ssui_image.Flux.FluxModel.load",
     "ssui_image.Flux2.Flux2KleinModel.load",
+    "ssui_image.MOSSImage.MOSSImageModel.load",
     "ssui_image.PipelineControl.QwenBaseModel.load",
     "ssui_image.PipelineControl.QwenControlNet.load",
     "ssui_image.PipelineControl.QwenControlNet.load_many",
