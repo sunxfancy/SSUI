@@ -30,8 +30,8 @@ class TextModel:
         repository code, separate service, or alternate Torch build is loaded.
         Each load owns its model; applying a LoRA cannot mutate another node.
         """
-        if not math.isfinite(lora_weight):
-            raise ValueError("LoRA weight must be finite")
+        from backend.lora import adapter_pairs
+        adapters = adapter_pairs(lora_path, lora_weight)
         selected = TorchDevice.choose_torch_device() if device == "auto" else torch.device(device)
         options = dict(trust_remote_code=False, local_files_only=local_files_only)
         tokenizer = AutoTokenizer.from_pretrained(model_path, **options)
@@ -40,7 +40,7 @@ class TextModel:
         model = model_class.from_pretrained(
             model_path, config=model_config, torch_dtype=TorchDevice.choose_torch_dtype(selected), **options
         )
-        if lora_path and lora_weight != 0:
+        for index, (lora_path, lora_weight) in enumerate(adapters):
             from peft import PeftConfig, PeftModel
             from peft.tuners.lora import LoraLayer
 
@@ -58,6 +58,8 @@ class TextModel:
                 for layer in model.modules():
                     if isinstance(layer, LoraLayer):
                         layer.set_scale("source", lora_weight)
+            if index + 1 < len(adapters):
+                model = model.merge_and_unload(safe_merge=True)
         model.to(selected).eval()
         return TextModel(model_path, model, tokenizer)
 

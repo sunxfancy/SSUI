@@ -66,8 +66,12 @@ class Other3DWorkflowTest(unittest.TestCase):
         from pathlib import Path
         from ss_executor.__main__ import convert_task_param
 
+        from ss_executor.__main__ import PARAM_FACTORIES
+        from unittest.mock import patch
         # A real temporary package ensures this tests import behavior, rather than an attribute stub.
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory() as directory, patch(
+            'ss_executor.__main__.PARAM_FACTORIES', PARAM_FACTORIES | {'ssui_descriptor_fixture.loader.load'}
+        ):
             package = Path(directory) / 'ssui_descriptor_fixture'
             package.mkdir()
             (package / '__init__.py').write_text('', encoding='utf-8')
@@ -95,7 +99,8 @@ class Other3DWorkflowTest(unittest.TestCase):
         config.set_prepared(False)
         controls = config('mesh')
         controls['export_mode'] = 'vertex_colors'
-        result = GenModel(controls, TrellisModel('local', pipeline), Image(PILImage.new('RGBA', (8, 8))))
+        with patch.dict(sys.modules, {'trellis.utils': None}):
+            result = GenModel(controls, TrellisModel('local', pipeline), Image(PILImage.new('RGBA', (8, 8))))
         self.assertEqual(pipeline.run.call_args.kwargs['formats'], ['mesh'])
         self.assertEqual(result._model.visual.kind, 'vertex')
         self.assertEqual(result._model.export(file_type='glb')[:4], b'glTF')

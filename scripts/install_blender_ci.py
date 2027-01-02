@@ -29,6 +29,32 @@ ARCHIVES = {
 }
 
 
+def download_verified(archive: Path, expected_hash: str) -> None:
+    sources = (
+        BASE_URL,
+        "https://mirrors.ocf.berkeley.edu/blender/release/Blender5.2",
+        "https://mirror.clarkson.edu/blender/release/Blender5.2",
+    )
+    for index, source_url in enumerate(sources):
+        try:
+            subprocess.run(
+                ["curl", "--fail", "--location", "--retry", "3", "--connect-timeout", "20",
+                 "--output", str(archive), f"{source_url}/{archive.name}"],
+                check=True,
+            )
+            break
+        except subprocess.CalledProcessError:
+            if index == len(sources) - 1:
+                raise
+            print(f"Download failed from {source_url}, trying another mirror", flush=True)
+
+    digest = hashlib.sha256()
+    with archive.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != expected_hash:
+        raise ValueError(f"Blender archive SHA-256 mismatch: {archive.name}")
+
 def main() -> None:
     system = sys.platform
     machine = platform.machine().lower()
@@ -37,17 +63,7 @@ def main() -> None:
     archive = temp / filename
     install = temp / f"ssui-blender-{VERSION}"
     install.mkdir(exist_ok=True)
-    subprocess.run(
-        ["curl", "--fail", "--location", "--retry", "3", "--output", str(archive),
-         f"{BASE_URL}/{filename}"],
-        check=True,
-    )
-    digest = hashlib.sha256()
-    with archive.open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(chunk)
-    if digest.hexdigest() != expected_hash:
-        raise ValueError(f"Blender archive SHA-256 mismatch: {filename}")
+    download_verified(archive, expected_hash)
 
     if system == "linux":
         with tarfile.open(archive, "r:xz") as bundle:

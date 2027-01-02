@@ -56,7 +56,7 @@ def _run_h3(
     last_image: Image = None,
 ) -> Video:
     tmpdir = tempfile.mkdtemp(prefix="ssui_h3_")
-    output_dir = os.path.abspath("output")
+    output_dir = os.path.abspath(os.environ.get("SSUI_VIDEO_OUTPUT", "output"))
     os.makedirs(output_dir, exist_ok=True)
     output = os.path.join(output_dir, f"h3_{uuid.uuid4().hex}.mp4")
     try:
@@ -103,8 +103,15 @@ def _run_h3(
             last_image._image.save(last_path)
             cmd += ["--last-image", last_path]
 
+        import backend
+        env = os.environ.copy()
+        if quantization == "nf4" and env.get("SSUI_H3_DEPS"):
+            env["PYTHONPATH"] = env["SSUI_H3_DEPS"] + os.pathsep + env.get("PYTHONPATH", "")
+        root = os.path.dirname(os.path.dirname(backend.__file__))
+        env["PYTHONPATH"] = root + os.pathsep + env.get("PYTHONPATH", "")
         proc = subprocess.Popen(
             cmd,
+            env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -134,7 +141,7 @@ def _run_h3(
 @param("num_inference_steps", Slider(1, 60, 1), default=50)
 @param("height", Slider(32, 1536, 32), default=768)
 @param("width", Slider(32, 1536, 32), default=1344)
-@param("quantization", Select("none", "int8", "nf4"), default="none")
+@param("quantization", Select("none", "int8", "nf4"), default="nf4" if os.path.isfile(os.path.join(H3_NF4_MODEL_ROOT, "minimax-h3-fl2va-pruned-nf4.safetensors")) else "none")
 @param("cpu_offload", Switch(), default=True)
 def H3TextToVideo(config: SSUIConfig, prompt: Prompt) -> Video:
     """MiniMax H3 文生视频（t2va，768p + 原生音频；独立 H3 venv 运行）。"""
@@ -148,7 +155,7 @@ def H3TextToVideo(config: SSUIConfig, prompt: Prompt) -> Video:
 @param("num_inference_steps", Slider(1, 60, 1), default=50)
 @param("height", Slider(32, 1536, 32), default=768)
 @param("width", Slider(32, 1536, 32), default=1344)
-@param("quantization", Select("none", "int8", "nf4"), default="none")
+@param("quantization", Select("none", "int8", "nf4"), default="nf4" if os.path.isfile(os.path.join(H3_NF4_MODEL_ROOT, "minimax-h3-fl2va-pruned-nf4.safetensors")) else "none")
 @param("cpu_offload", Switch(), default=True)
 def H3ImageToVideo(
     config: SSUIConfig,
@@ -160,3 +167,60 @@ def H3ImageToVideo(
     if config.is_prepare():
         return Video()
     return _run_h3(config, "fl2va", prompt, image=image, last_image=last_image)
+
+
+@param("keep_alive", Switch(), default=True)
+@param("runtime", Select("CodecOPSD", "Dense"), default="CodecOPSD")
+@param("seed", Random(), default=42)
+@param("num_frames", Slider(5, 362, 17), default=124)
+@param("num_inference_steps", Slider(2, 60, 1), default=50)
+@param("height", Slider(32, 1536, 32), default=480)
+@param("width", Slider(32, 1536, 32), default=832)
+def H3ReferenceToVideo(
+    config: SSUIConfig, prompt: Prompt, image: Image = None,
+    second_image: Image = None, video: Video = None,
+) -> Video:
+    """MiniMax H3 Ref2VA，按顺序输入参考图和视频，输出 24 fps 无声视频。"""
+    if config.is_prepare():
+        return Video()
+    if image is None and second_image is None and video is None:
+        raise ValueError("请提供参考图或视频")
+    if video is not None and (not video.path or not os.path.isfile(video.path)):
+        raise ValueError("参考视频需要本地文件路径")
+    model = os.path.abspath(os.environ.get("SSUI_H3_REF_MODEL", "models/MiniMax-H3-Ref2VA"))
+    for folder in ("transformer_ref", "processor", "text_encoder", "vae", "scheduler"):
+        if not os.path.isdir(os.path.join(model, folder)):
+            raise FileNotFoundError(f"请设置 SSUI_H3_REF_MODEL，缺少 {model}/{folder}")
+    runtime = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "codecopsd_runtime"))
+    output_dir = os.path.abspath(os.environ.get("SSUI_VIDEO_OUTPUT", "output"))
+    os.makedirs(output_dir, exist_ok=True)
+    output = os.path.join(output_dir, f"h3_ref_{uuid.uuid4().hex}.mp4")
+    cmd = [
+        sys.executable, "-u", "-m", "inference.cli.minimax_h3_ref2va",
+        "--model", model, "--prompt", prompt.text, "--out", output,
+        "--sampler", "base", "--attention", "sdpa", "--text-encoder", "bf16",
+        "--vlm-drop", "off", "--offload", "mapped",
+        "--frames", str(config["num_frames"]), "--steps", str(config["num_inference_steps"]),
+        "--height", str(config["height"]), "--width", str(config["width"]),
+        "--seed", str(config["seed"]),
+    ]
+    if config["runtime"] == "Dense":
+        cmd.extend(["--mode", "baseline", "--dense"])
+    else:
+        if importlib.util.find_spec("codecopsd_codec") is None:
+            raise RuntimeError("请在当前 SSUI 环境安装 codecopsd-codec，详见 Video README")
+        if os.environ.get("SSUI_H3_REF_LORA"):
+            cmd.extend(["--lora", os.path.abspath(os.environ["SSUI_H3_REF_LORA"])])
+    with tempfile.TemporaryDirectory(prefix="ssui_ref_") as temp:
+        for index, ref in enumerate((image, second_image)):
+            if ref is not None:
+                path = os.path.join(temp, f"{index}.png")
+                ref._image.save(path)
+                cmd.extend(["--reference", path])
+        if video is not None:
+            cmd.extend(["--reference", os.path.abspath(video.path)])
+        from ._ref_session import session
+        session.run(cmd, runtime, "keep_alive" in config and config["keep_alive"])
+    if not os.path.isfile(output) or not os.path.getsize(output):
+        raise RuntimeError("Ref2VA 未生成视频")
+    return Video(format="mp4", path=output, fps=24, metadata={"audio": False})

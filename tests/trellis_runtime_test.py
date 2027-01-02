@@ -80,6 +80,23 @@ with torch.no_grad():
 assert reference_mesh.success and actual_mesh.success
 torch.testing.assert_close(actual_mesh.vertices.cpu(),reference_mesh.vertices,rtol=1e-4,atol=1e-5)
 torch.testing.assert_close(actual_mesh.faces.cpu(),reference_mesh.faces)
+from trellis.representations.mesh.utils_cube import surface_grid, construct_dense_grid, get_dense_attrs
+# Include a boundary vertex and an inside vertex outside all weighted cells.
+points = torch.tensor([[0,0,0],[2,2,2],[2,2,3]], dtype=torch.int32)
+attrs = torch.randn(3, 7)
+attrs[:,0] = torch.tensor([-1.,-1.,1.])
+cells = torch.tensor([[0,0,0],[1,1,1]], dtype=torch.int32)
+weights = torch.randn(2,21)
+grid, cubes = construct_dense_grid(4, 'cpu')
+dense = get_dense_attrs(points, attrs, 5)
+occupied = (dense[:,0] < 0)[cubes].sum(1)
+mask = (occupied > 0) & (occupied < 8)
+verts, indices, selected, values, selected_weights = surface_grid(
+    points.to(device), attrs.to(device), cells.to(device), weights.to(device), 4)
+torch.testing.assert_close(selected.cpu().long(), mask.view(4,4,4).nonzero())
+torch.testing.assert_close(verts.cpu().long()[indices.cpu()], grid[cubes[mask]])
+torch.testing.assert_close(values.cpu()[indices.cpu()], dense[cubes[mask]])
+torch.testing.assert_close(selected_weights.cpu(), get_dense_attrs(cells, weights, 4, False)[mask])
 from ss_executor.loader import SSLoader
 loader=SSLoader()
 loader.load('examples/advance/workflow-trellis-mac.py')

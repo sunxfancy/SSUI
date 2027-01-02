@@ -6,6 +6,9 @@ import types
 import unittest
 from unittest.mock import MagicMock, patch
 
+# Load once before patch.dict restores sys.modules between runner tests.
+import torch
+
 
 ROOT = Path(__file__).resolve().parents[1] / "extensions/Video/ssui_video"
 
@@ -19,7 +22,6 @@ def load(name):
 
 class ExternalVideoRunnerTest(unittest.TestCase):
     def test_h3_swap_guard_stops_before_computation(self):
-        import torch
         block = torch.nn.Identity()
         pipe = types.SimpleNamespace(
             text_encoder=types.SimpleNamespace(model=types.SimpleNamespace(language_model=types.SimpleNamespace(layers=[block]))),
@@ -77,7 +79,6 @@ class ExternalVideoRunnerTest(unittest.TestCase):
         pipe.audio_vae.to.assert_called_once_with("mps")
 
     def test_ltx_refuses_cpu_and_mps_quantization(self):
-        import torch
         helpers = types.ModuleType("ltx_pipelines.utils.helpers")
         for device, extra, message in (("cpu", [], "fallback"),
                                        ("mps", ["--quantization", "fp8-cast"], "BF16")):
@@ -88,7 +89,6 @@ class ExternalVideoRunnerTest(unittest.TestCase):
                 load("ltx_runner").main()
 
     def test_ltx_disk_slots_are_bounded_and_restored(self):
-        import torch
         builder = types.ModuleType("ltx_core.block_streaming.builder")
         class Builder:
             blocks_prefix = "transformer_blocks"
@@ -116,7 +116,6 @@ class ExternalVideoRunnerTest(unittest.TestCase):
             self.assertEqual(builder._PREFETCH_DEPTH, 2)
 
     def test_ltx_filters_only_weights_absent_from_model(self):
-        import torch
         model = torch.nn.Linear(2, 3)
         model.register_buffer("scale", torch.ones(1))
         keys = [("prefix.weight", "weight"), ("prefix.bias", "bias"),
@@ -142,7 +141,6 @@ class ExternalVideoRunnerTest(unittest.TestCase):
         self.assertIsNone(reference())
 
     def test_ltx_forwards_supported_arguments(self):
-        import torch
         helpers = types.ModuleType("ltx_pipelines.utils.helpers")
         helpers.get_device = lambda: torch.device("mps")
         runner = load("ltx_runner")

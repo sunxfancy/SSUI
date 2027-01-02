@@ -1,0 +1,58 @@
+diff --git a/holopart/inference_utils.py b/holopart/inference_utils.py
+index 9eb5318..0a6f03e 100755
+--- a/holopart/inference_utils.py
++++ b/holopart/inference_utils.py
+@@ -4,7 +4,7 @@ import torch.nn as nn
+ import scipy.ndimage
+ from skimage import measure
+ from einops import repeat
+-from diso import DiffDMC
++
+ import torch.nn.functional as F
+ 
+ from holopart.utils.typing import *
+@@ -463,13 +463,7 @@ def flash_extract_geometry(
+     grid_logits = grid_logits[0]
+     try:
+         print("final grids shape = ", grid_logits.shape)
+-        dmc = DiffDMC(dtype=torch.float32).to(grid_logits.device)
+-        sdf = -grid_logits / octree_resolution
+-        sdf = sdf.to(torch.float32).contiguous()
+-        # vertices, faces = dmc(sdf, deform=None, return_quads=False, normalize=True)
+-        vertices, faces = dmc(sdf, deform=None, return_quads=False, normalize=False)
+-        vertices = vertices.detach().cpu().numpy()
+-        faces = faces.detach().cpu().numpy()[:, ::-1]        
++        vertices, faces, _, _ = measure.marching_cubes(grid_logits.float().cpu().numpy(), level=0.)
+         vertices = vertices / (2 ** octree_depth) * bbox_size + bbox_min
+         mesh_v_f = (vertices.astype(np.float32), np.ascontiguousarray(faces))
+     except Exception as e:
+diff --git a/scripts/inference_holopart.py b/scripts/inference_holopart.py
+index 15d1647..5550ce1 100644
+--- a/scripts/inference_holopart.py
++++ b/scripts/inference_holopart.py
+@@ -9,7 +9,7 @@ import torch
+ import trimesh
+ from huggingface_hub import snapshot_download
+ from PIL import Image
+-import pymeshlab
++
+ from torch_cluster import nearest
+ 
+ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+@@ -83,15 +83,7 @@ def prepare_data(data_path, device="cuda"):
+         
+ 
+ def simplify_mesh(mesh: trimesh.Trimesh, n_faces):
+-    mesh = pymeshlab.Mesh(mesh.vertices, mesh.faces)
+-    ms = pymeshlab.MeshSet()
+-    ms.add_mesh(mesh)
+-    ms.meshing_merge_close_vertices()
+-    ms.meshing_decimation_quadric_edge_collapse(targetfacenum = n_faces)
+-    mesh = ms.current_mesh()
+-    verts = mesh.vertex_matrix()
+-    faces = mesh.face_matrix()
+-    mesh = trimesh.Trimesh(vertices=verts, faces=faces)
++    mesh.merge_vertices()
+     return mesh
+ 
+ 

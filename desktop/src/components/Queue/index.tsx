@@ -1,3 +1,4 @@
+import { mockMode } from '../../services/GlobalState';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Card, Elevation, Button, Tag, Spinner, Icon, Dialog, Intent, NonIdealState } from '@blueprintjs/core';
 import { QueueTask } from '../../services/TaskService';
@@ -7,15 +8,17 @@ import { useRuntimeAdapters } from '../../runtime/RuntimeAdapters';
 
 interface QueueProps {
     /** Supplied items enable local preview mode without backend polling or sockets. */
+    downloadsOnly?: boolean;
     items?: QueueTask[];
     onRemoveItem?: (id: string) => void;
     onPauseItem?: (id: string) => void;
     onResumeItem?: (id: string) => void;
 }
 
-const Queue: React.FC<QueueProps> = ({ items: initialItems, onRemoveItem }) => {
+const Queue: React.FC<QueueProps> = ({ items: initialItems, onRemoveItem, downloadsOnly }) => {
     const { t } = useTranslation();
-    const [items, setItems] = useState<QueueTask[]>(initialItems ?? []);
+    const [allItems, setItems] = useState<QueueTask[]>(initialItems ?? []);
+    const items = downloadsOnly ? allItems.filter(item => item.kind === "download") : allItems;
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [executorStatus, setExecutorStatus] = useState<CommandInfo | null>(null);
@@ -63,6 +66,7 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems, onRemoveItem }) => {
         const pollId = setInterval(loadTasks, 5000);
 
         const fetchStatus = async () => {
+            if (mockMode) return;
             try {
                 const executorResult = await runtime.executor.getExecutorStatus();
                 setExecutorStatus(executorResult);
@@ -72,15 +76,15 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems, onRemoveItem }) => {
                 console.error('获取服务状态时出错:', err);
             }
         };
-        fetchStatus();
-        const statusId = setInterval(fetchStatus, 30000);
+        if (!downloadsOnly) fetchStatus();
+        const statusId = downloadsOnly ? undefined : setInterval(fetchStatus, 30000);
 
         return () => {
             unsubscribe();
             clearInterval(pollId);
             clearInterval(statusId);
         };
-    }, [loadTasks, initialItems]);
+    }, [loadTasks, initialItems, downloadsOnly]);
 
     const handleRestartService = async () => {
         if (!restartType) return;
@@ -102,6 +106,7 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems, onRemoveItem }) => {
     };
 
     const getServiceStatusIcon = (status: CommandInfo | null, type: 'server' | 'executor') => {
+        if (mockMode) return <span>Mock</span>;
         if (!status) return <Icon icon="circle" intent="none" />;
         const isRunning = status.message.includes('运行中') || status.message.includes('启动成功');
         const handleRestartClick = () => {
@@ -178,20 +183,20 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems, onRemoveItem }) => {
         <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
             <div style={{ padding: '10px', borderBottom: '1px solid #e1e8ed', display: 'flex', justifyContent: 'space-between' }}>
                 <div>
-                    <h2 style={{ margin: 0 }}>{t('queue.title')}</h2>
+                    <h2 style={{ margin: 0 }}>{t(downloadsOnly ? 'acquire.tasks' : 'queue.title')}</h2>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <div>{t('queue.totalTasks', { count: items.length })}</div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        {!downloadsOnly && <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
                             <span>{t('queue.executor')}:</span>
                             {getServiceStatusIcon(executorStatus, 'executor')}
                             <span style={{ marginLeft: '10px' }}>{t('queue.server')}:</span>
                             {getServiceStatusIcon(serverStatus, 'server')}
-                        </div>
+                        </div>}
                     </div>
                 </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', padding: '8px 10px', borderBottom: '1px solid #e1e8ed' }}>
+            {!downloadsOnly && <div style={{ display: 'flex', gap: '8px', padding: '8px 10px', borderBottom: '1px solid #e1e8ed' }}>
                 <Button
                     text={t('queue.clearCompleted')}
                     icon="trash"
@@ -199,7 +204,7 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems, onRemoveItem }) => {
                     onClick={handleClearCompleted}
                     disabled={items.length === 0}
                 />
-            </div>
+            </div>}
 
             <Dialog
                 isOpen={isRestartDialogOpen}
@@ -238,6 +243,9 @@ const Queue: React.FC<QueueProps> = ({ items: initialItems, onRemoveItem }) => {
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <div>
                                     <h3 style={{ margin: '0 0 5px 0' }}>{item.name}</h3>
+                                    {typeof item.meta?.host === 'string' && <small style={{overflowWrap: 'anywhere'}}>
+                                        {item.meta.host} · {String(item.meta.file ?? '')}
+                                    </small>}
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                         <Tag intent={getStatusColor(item.status) as any}>
                                             {getStatusText(item.status)}

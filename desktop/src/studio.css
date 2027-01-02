@@ -1,0 +1,171 @@
+.studio {
+  height: 100%;
+  overflow: auto;
+  background: #f2f5f8;
+  color: #223445;
+  padding: 18px;
+  font: 14px/1.5 system-ui;
+  container-type: inline-size;
+}
+.studio header,
+.studio .line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+.studio header {
+  position: sticky;
+  top: -18px;
+  background: #f2f5f8;
+  padding: 12px 0;
+  z-index: 1;
+  margin-top: -10px;
+}
+.studio header div {
+  margin-right: auto;
+}
+.studio h2,
+.studio h3 {
+  margin: 0;
+  font-weight: 620;
+}
+.studio h3 {
+  font-size: 16px;
+  margin-bottom: 12px;
+}
+.studio small {
+  display: block;
+  color: #526b7b;
+  overflow-wrap: anywhere;
+  margin: 4px 0;
+}
+.studio main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.studio section {
+  background: white;
+  padding: 18px;
+  border: 1px solid #dfe6eb;
+  border-radius: 10px;
+  margin-bottom: 14px;
+}
+.studio .fields,
+.studio .cards {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+}
+.studio .cards {
+  grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
+  max-height: 360px;
+  overflow: auto;
+}
+.studio .cards article {
+  overflow-wrap: anywhere;
+  border: 1px solid #dfe6eb;
+  padding: 9px;
+  border-radius: 6px;
+}
+.studio article {
+  border-top: 1px solid #dfe6eb;
+  padding-top: 12px;
+}
+.studio .wide {
+  grid-column: 1/-1;
+  flex: 3;
+}
+.studio label {
+  font-size: 13px;
+  color: #405769;
+  min-width: 0;
+  flex: 1;
+}
+.studio input,
+.studio select,
+.studio textarea,
+.studio button {
+  border-radius: 6px;
+  border: 1px solid #cdd7df;
+  padding: 7px 9px;
+  background: #fff;
+  color: #203b49;
+  font: inherit;
+  min-width: 0;
+}
+.studio input,
+.studio textarea,
+.studio label > select {
+  width: 100%;
+  flex: 1;
+  display: block;
+}
+.studio textarea {
+  min-height: 68px;
+  resize: vertical;
+}
+.studio button {
+  cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.studio button:hover {
+  background: #e4f5f1;
+}
+.studio button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.studio button.primary {
+  background: #087568;
+  color: white;
+  border-color: #087568;
+}
+.studio img {
+  width: 88px;
+  object-fit: contain;
+  max-height: 106px;
+}
+.studio .cards img,
+.studio .result img {
+  width: 100%;
+  max-height: none;
+  display: block;
+  border-radius: 6px;
+}
+.studio .cards img {
+  height: 132px;
+  object-fit: cover;
+}
+.studio .empty {
+  display: grid;
+  place-items: center;
+  background: #f1f5f8;
+  min-height: 132px;
+  color: #577181;
+  border-radius: 6px;
+}
+.studio .entry,
+.studio progress {
+  width: 100%;
+  text-align: left;
+  accent-color: #087568;
+  margin: 3px 0;
+}
+.studio [role='alert'] {
+  background: #fff2d8;
+  color: #793e16;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+@container (max-width:650px) {
+  .studio main {
+    grid-template-columns: 100%;
+  }
+  .studio header {
+    position: static;
+  }
+}

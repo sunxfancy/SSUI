@@ -6,6 +6,10 @@ export const modelRoutes = {
         description: 'Offline model bundle', imageUrl: sampleImage, size: '6.5 GB',
         models: [{ name: 'Demo SDXL', source: 'demo/sdxl' }, { name: 'Demo VAE', source: 'demo/vae' }],
     }] },
+    'POST /api/preset_models/speed-test': { items: [
+        { host: 'huggingface.co', mbps: 12.4, latency: 38 },
+        { host: 'hf-mirror.com', mbps: null, latency: null },
+    ] },
     'GET /api/civitai/models': { items: [{
         id: 1, name: 'Demo Civitai SDXL', type: 'Checkpoint', description: 'Offline example', nsfw: false, tags: ['SDXL'],
         stats: { downloadCount: 1200, thumbsUpCount: 32, commentCount: 4, ratingCount: 10, rating: 5 },

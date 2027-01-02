@@ -51,7 +51,7 @@ MDM 输出的是骨骼关节轨迹，尚不包含 FBX/BVH 转换、角色绑定�
 ## 重跑
 
 先按照根 `CLAUDE.md` 和 `package.json` 安装项目基础环境。
-动作模型另外按 [Motion 扩展说明](../extensions/Motion/README.md) 安装兼容依赖和官方资产。
+动作模型另外按 [MDM 指南](../extensions/Motion/MDM.md) 安装兼容依赖和官方资产。
 
 ```bash
 export TEST_DATA_DIR="$PWD/.build/model-data"

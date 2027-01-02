@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import math
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, List, Optional, Union
@@ -74,7 +75,7 @@ class ControlNetExt(ExtensionBase):
         total_steps = len(ctx.inputs.timesteps)
         first_step = math.floor(self._begin_step_percent * total_steps)
         last_step = math.ceil(self._end_step_percent * total_steps)
-        if ctx.step_index < first_step or ctx.step_index > last_step:
+        if ctx.step_index < first_step or ctx.step_index >= last_step:
             return
 
         # convert mode to internal flags
@@ -137,6 +138,10 @@ class ControlNetExt(ExtensionBase):
             weight = weight[ctx.step_index]
 
         tmp_kwargs = vars(cn_unet_kwargs)
+        if "encoder_attention_mask" not in inspect.signature(self._model.forward).parameters:
+            mask = tmp_kwargs.pop("encoder_attention_mask", None)
+            if mask is not None:
+                tmp_kwargs["attention_mask"] = mask
 
         # Remove kwargs not related to ControlNet unet
         # ControlNet guidance fields

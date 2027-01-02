@@ -1,10 +1,13 @@
-from typing import Optional,List
+from typing import List, Optional, Union
 from pathlib import Path
+from backend.image_adapters import Reference, control_image, validate_range
+from backend.lora import checkpoints, with_loras
 import torch
 import PIL
 
 from ssui.config import SSUIConfig
 from .api.conditioning import BasicConditioningInfo, create_flux_conditioning
+from .control_stack import control_fields, control_vaes
 from .api.denoise import (
     ApplyRange,
     flux_decode_latents,
@@ -68,11 +71,14 @@ class FluxModel:
 
     @staticmethod
     def load(model_path: str, t5_encoder_path: str, clip_path: str, vae_path: str, *,
-             quantization: str = "none", cpu_offload: bool = False):
+             quantization: str = "none", cpu_offload: bool = False,
+             lora_path="", lora_weight=1.0):
         transformer, t5_model, clip_model, vae = load_flux_model(
             getModelLoader(quantization, cpu_offload), model_path, t5_encoder_path, clip_path, vae_path
         )
-        return FluxModel(model_path, t5_encoder_path, clip_path, vae_path, transformer, t5_model, clip_model, vae)
+        model = FluxModel(model_path, t5_encoder_path, clip_path, vae_path, transformer, t5_model, clip_model, vae)
+        adapters = [FluxLora.load_one(name, scale) for name, scale in checkpoints(lora_path, lora_weight)]
+        return with_loras(model, adapters, "transformer", "clip_model", "t5_model") if adapters else model
 
 
 class FluxCondition:
@@ -154,6 +160,19 @@ class FluxLora:
         return fluxlora
 
 
+class FluxIPAdapter(Reference):
+    def flux_model(self, device, dtype):
+        from backend.flux.ip_adapter.state_dict_utils import infer_xlabs_ip_adapter_params_from_state_dict
+        from backend.flux.ip_adapter.xlabs_ip_adapter_flux import XlabsIpAdapterFlux
+        from safetensors.torch import load_file
+        state = load_file(self.path)
+        params = infer_xlabs_ip_adapter_params_from_state_dict(state)
+        with torch.device("meta"):
+            model = XlabsIpAdapterFlux(params)
+        model.load_xlabs_state_dict(state, assign=True)
+        return model.to(device, dtype).eval()
+
+
 class FluxControlNet:
     """FLUX ControlNet workflow node (XLabs / InstantX).
 
@@ -198,9 +217,11 @@ class FluxControlNet:
         instantx_control_mode: int = -1,
         begin_step_percent: float = 0.0,
         end_step_percent: float = 1.0,
+        preprocess: str = "none",
     ) -> "FluxControlNet":
+        validate_range(weight, begin_step_percent, end_step_percent)
+        image = control_image(image_path, preprocess)
         controlnet = load_controlnet(getModelLoader(), Path(path))
-        image = PIL.Image.open(image_path).convert("RGB")
         vae = load_vae(getModelLoader(), Path(vae_path)) if vae_path else None
         return FluxControlNet(
             path=path,
@@ -215,6 +236,12 @@ class FluxControlNet:
             begin_step_percent=begin_step_percent,
             end_step_percent=end_step_percent,
         )
+
+    @staticmethod
+    def load_many(controls: list[dict]) -> list["FluxControlNet"]:
+        if not controls:
+            raise ValueError("At least one ControlNet is required")
+        return [FluxControlNet.load(**item) for item in controls]
 
     def to_api_field(self) -> FluxControlNetField:
         if self.controlnet is None or self.image is None:
@@ -252,7 +279,8 @@ def FluxDenoise(
     latent: FluxLatent,
     positive: FluxCondition,
     negative: FluxCondition,
-    control: Optional[FluxControlNet] = None,
+    control: Optional[Union[FluxControlNet, list[FluxControlNet]]] = None,
+    ip_adapter: Optional[FluxIPAdapter] = None,
 ):
     if config.is_prepare():
         return FluxLatent(config("DenoiseToLatents"))
@@ -283,8 +311,9 @@ def FluxDenoise(
         add_noise=config["add_noise"],
         denoising_start=config["denoising_start"],
         denoising_end=config["denoising_end"],
-        control=control.to_api_field() if control is not None else None,
-        controlnet_vae=control.vae if control is not None else None,
+        control=control_fields(control),
+        controlnet_vae=control_vaes(control),
+        ip_adapter=ip_adapter,
     )
     return FluxLatent(config("DenoiseToLatents"), tensor.tensor)
 
@@ -308,12 +337,5 @@ def FluxMergeLora(
     loraModel: List[FluxLora]
 ):
     if config.is_prepare():
-        return FluxModel(config("Add Empty Lora to Flux"))
-
-    print("FluxMergeLora executed")
-
-    model.transformer.loras = loraModel
-    model.clip_model.loras = loraModel
-    model.t5_model.loras = loraModel
-    
-    return model
+        return FluxModel()
+    return with_loras(model, loraModel, "transformer", "clip_model", "t5_model")

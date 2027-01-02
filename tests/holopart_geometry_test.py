@@ -1,4 +1,3 @@
-import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
@@ -6,7 +5,6 @@ import trimesh
 from ssui_3dmodel.holopart_geometry import prepare
 
 
-@unittest.skipUnless(importlib.util.find_spec('pymeshlab'), 'Optional native MeshLab required')
 class HoloPartGeometryTest(unittest.TestCase):
     def test_retains_meaningful_components_and_reports_small_generated_island(self):
         large = trimesh.creation.box()

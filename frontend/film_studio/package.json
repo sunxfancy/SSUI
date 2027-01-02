@@ -1,0 +1,25 @@
+{
+  "name": "ssui-film-studio",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --test test/*.test.js",
+    "browser": "node browser.mjs",
+    "cut": "node real-cut.mjs",
+    "control": "node control.mjs",
+    "cinema": "node cinema.mjs",
+    "finish": "node finish.mjs"
+  },
+  "dependencies": {
+    "@ssui/film-engine": "0.1.0",
+    "three": "0.183.0",
+    "jszip": "3.10.1"
+  },
+  "devDependencies": {
+    "vite": "6.4.5",
+    "typescript": "~5.6.2"
+  }
+}

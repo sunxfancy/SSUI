@@ -1,17 +1,20 @@
+from backend.code_trust import require_script, trusted_extension
 import ast
 import os
-import torch
-from typing import Dict, Any, get_type_hints, get_origin, get_args, Union
+from typing import TYPE_CHECKING, Dict, Any, get_type_hints, get_origin, get_args, Union
 import types
 from server.conversation import infer_conversation
 from server.models import FlowOperatorInfo, ScriptFunctionInfo
 from ss_executor import SSLoader, search_project_root
-from ss_executor.scheduler import TaskScheduler
 from ss_executor.model import Task
 from flow_compiler import compile_flow_file
 
+if TYPE_CHECKING:
+    from ss_executor.scheduler import TaskScheduler
+
+
 class ScriptService:
-    def __init__(self, scheduler: TaskScheduler):
+    def __init__(self, scheduler: "TaskScheduler"):
         self.scheduler = scheduler
     
     def get_script_functions(self, script_path: str) -> Dict[str, Any]:
@@ -71,11 +74,15 @@ class ScriptService:
         except Exception as e:
             return {"error": str(e)}
     
-    async def execute_script(self, script_path: str, callable: str, params: Dict[str, Any], details: Dict[str, Any]) -> Dict[str, Any]:
+    async def execute_script(
+        self, script_path: str, callable: str, params: Dict[str, Any],
+        details: Dict[str, Any], task_id: str | None = None,
+    ) -> Dict[str, Any]:
         try:
             script_path = self.resolve_script_path(script_path)
             return await self.scheduler.run_task(
                 Task(
+                    **({"task_id": task_id} if task_id else {}),
                     script=script_path,
                     callable=callable,
                     params=params,
@@ -89,14 +96,14 @@ class ScriptService:
 
     def resolve_script_path(self, script_path: str) -> str:
         """Return an executable script path, compiling ``.flow`` on demand."""
-        normalized = os.path.normpath(script_path)
+        normalized = require_script(script_path)
         if normalized.lower().endswith(".flow"):
-            return compile_flow_file(normalized)
+            return require_script(compile_flow_file(normalized))
         return normalized
 
     def compile_flow(self, flow_path: str) -> Dict[str, Any]:
         try:
-            return {"success": True, "script_path": compile_flow_file(flow_path)}
+            return {"success": True, "script_path": compile_flow_file(require_script(flow_path))}
         except Exception as e:
             return {"error": str(e)}
 
@@ -156,7 +163,7 @@ class ScriptService:
         if os.path.isdir(extensions_root):
             for extension in sorted(os.listdir(extensions_root)):
                 extension_path = os.path.join(extensions_root, extension)
-                if not os.path.isdir(extension_path):
+                if not os.path.isdir(extension_path) or not trusted_extension(extension_path):
                     continue
                 for package in sorted(os.listdir(extension_path)):
                     package_path = os.path.join(extension_path, package)
@@ -169,9 +176,11 @@ class ScriptService:
         return {"operators": operators, "errors": errors}
     
     def get_torch_version(self) -> str:
+        import torch
         return torch.torch_version.__version__
     
     def get_device_info(self) -> str:
+        import torch
         if torch.cuda.is_available():
             return torch.cuda.get_device_name(0)
         else:

@@ -41,6 +41,7 @@ from backend.stable_diffusion.extensions_manager import ExtensionsManager
 from backend.stable_diffusion.util.controlnet_utils import CONTROLNET_RESIZE_VALUES, CONTROLNET_MODE_VALUES
 from backend.util.devices import TorchDevice
 import inspect
+from backend.image_adapters import Reference, reference_attention
 from contextlib import ExitStack
 from torchvision.transforms.functional import resize as tv_resize
 import torchvision.transforms as tv_transforms
@@ -77,7 +78,7 @@ from diffusers.models.autoencoders.autoencoder_tiny import AutoencoderTiny
 from diffusers.image_processor import VaeImageProcessor
 
 from .conditioning import _load_text_conditioning, get_conditioning_data
-from .model import ControlLoRAModel, FluxModel, LoRAModel, UNetModel, VAEModel
+from .model import low_memory_mps, ControlLoRAModel, FluxModel, LoRAModel, UNetModel, VAEModel
 from backend.flux.sampling_utils import (
     clip_timestep_schedule_fractional,
     generate_img_ids,
@@ -235,8 +236,8 @@ def denoise_image(
     steps: int = 20,
     latents: Optional[Latents] = None,
     denoise_mask: Optional[DenoiseMask] = None,
-    control: Optional[ControlNet] = None,
-    ip_adapter: Optional[IPAdapter] = None,
+    control: ControlNet | list[ControlNet] | None = None,
+    ip_adapter: Optional[Reference] = None,
     t2i_adapter: Optional[T2IAdapter] = None,
 ) -> Latents:
     
@@ -556,8 +557,10 @@ def denoise_image(
 
         ext_manager.run_callback(ExtensionCallbackType.SETUP, denoise_ctx)
 
+        # Leave patched LoRA weights on the regular cache path.
+        stream = low_memory_mps(device) and unet.config.base == BaseModelType.StableDiffusionXL and not model.loras
         with (
-            unet.model_on_device() as (cached_weights, unet),
+            (unet.stream_on_mps() if stream else unet.model_on_device()) as (cached_weights, unet),
             ModelPatcher.patch_unet_attention_processor(
                 unet, denoise_ctx.inputs.attention_processor_cls
             ),
@@ -565,6 +568,7 @@ def denoise_image(
             ext_manager.patch_extensions(denoise_ctx),
             # ext: freeu, seamless, ip adapter, lora
             ext_manager.patch_unet(unet, cached_weights),
+            reference_attention(unet, ip_adapter, denoise_ctx),
         ):
             sd_backend = StableDiffusionBackend(unet, scheduler)
             denoise_ctx.unet = unet
@@ -583,10 +587,11 @@ def denoise_image(
 def decode_latents(model: VAEModel, result_latents: Latents) -> PIL.Image.Image | None:
     vae = model.vae
     assert isinstance(vae.model, (AutoencoderKL, AutoencoderTiny))
-    with (vae.model_on_device() as (_, vae),):
-        result_latents = result_latents.tensor.to(
-            device=TorchDevice.choose_torch_device()
-        )
+    device = TorchDevice.choose_torch_device()
+    tiled = (low_memory_mps(device) and isinstance(vae.model, AutoencoderKL)
+             and max(result_latents.tensor.shape[-2:]) > 64)
+    with (vae.model_on_host() if tiled else vae.model_on_device()) as (_, vae):
+        result_latents = result_latents.tensor.to("cpu" if tiled else device)
         # 用 fp32 解码：SDXL VAE 在 fp16 下会溢出成 NaN（黑图），fp32 更稳
         vae.to(dtype=torch.float32)
         result_latents = result_latents.float()
@@ -596,7 +601,18 @@ def decode_latents(model: VAEModel, result_latents: Latents) -> PIL.Image.Image 
         with torch.inference_mode():
             # copied from diffusers pipeline
             result_latents = result_latents / vae.config.scaling_factor
-            image = vae.decode(result_latents, return_dict=False)[0]
+            if tiled:
+                # SDXL's native tile may cover the entire 1024px image. Limit
+                # FP32 decoder activations to overlapping 32x32 latent tiles.
+                sizes = vae.tile_latent_min_size, vae.tile_sample_min_size
+                scale = 2 ** (len(vae.config.block_out_channels) - 1)
+                try:
+                    vae.tile_latent_min_size, vae.tile_sample_min_size = 32, 32 * scale
+                    image = vae.tiled_decode(result_latents, return_dict=False)[0]
+                finally:
+                    vae.tile_latent_min_size, vae.tile_sample_min_size = sizes
+            else:
+                image = vae.decode(result_latents, return_dict=False)[0]
             image = (image / 2 + 0.5).clamp(0, 1)  # denormalize
             # we always cast to float32 as this does not cause significant overhead and is compatible with bfloat16
             np_image = image.cpu().permute(0, 2, 3, 1).float().numpy()
@@ -610,6 +626,111 @@ class FLuxLatents(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
 @torch.no_grad()
+def _prep_controlnet_extensions(
+    exit_stack: ExitStack,
+    control: Optional[FluxControlNet | list[FluxControlNet]],
+    controlnet_vae: VAEModel | list[VAEModel | None] | None,
+    latent_height: int,
+    latent_width: int,
+    dtype: torch.dtype,
+    device: torch.device,
+) -> list[XLabsControlNetExtension | InstantXControlNetExtension]:
+    # Normalize the controlnet input to list[ControlField].
+    controlnets: list[FluxControlNet]
+    if control is None:
+        controlnets = []
+    elif isinstance(control, FluxControlNet):
+        controlnets = [control]
+    elif isinstance(control, list):
+        controlnets = control
+    else:
+        raise TypeError("Expected a FluxControlNet or list of FluxControlNet")
+
+    # TODO(ryand): Add a field to the model config so that we can distinguish between XLabs and InstantX ControlNets
+    # before loading the models. Then make sure that all VAE encoding is done before loading the ControlNets to
+    # minimize peak memory.
+
+    # Calculate the controlnet conditioning tensors.
+    # We do this before loading the ControlNet models because it may require running the VAE, and we are trying to
+    # keep peak memory down.
+    controlnet_conds: list[torch.Tensor] = []
+    vaes = controlnet_vae if isinstance(controlnet_vae, list) else [controlnet_vae] * len(controlnets)
+    for controlnet, vae in zip(controlnets, vaes, strict=True):
+        image = controlnet.image
+
+        # HACK(ryand): We have to load the ControlNet model to determine whether the VAE needs to be run. We really
+        # shouldn't have to load the model here. There's a risk that the model will be dropped from the model cache
+        # before we load it into VRAM and thus we'll have to load it again (context:
+        # https://github.com/invoke-ai/InvokeAI/issues/7513).
+        controlnet_model = controlnet.control_model
+        if isinstance(controlnet_model.model, InstantXControlNetFlux):
+            if vae is None:
+                raise ValueError("A ControlNet VAE is required when using an InstantX FLUX ControlNet.")
+            vae_info = vae.vae
+            controlnet_conds.append(
+                InstantXControlNetExtension.prepare_controlnet_cond(
+                    controlnet_image=image,
+                    vae_info=vae_info,
+                    latent_height=latent_height,
+                    latent_width=latent_width,
+                    dtype=dtype,
+                    device=device,
+                    resize_mode=controlnet.resize_mode,
+                )
+            )
+        elif isinstance(controlnet_model.model, XLabsControlNetFlux):
+            controlnet_conds.append(
+                XLabsControlNetExtension.prepare_controlnet_cond(
+                    controlnet_image=image,
+                    latent_height=latent_height,
+                    latent_width=latent_width,
+                    dtype=dtype,
+                    device=device,
+                    resize_mode=controlnet.resize_mode,
+                )
+            )
+
+        else:
+            raise ValueError(f"Unsupported ControlNet model type: {type(controlnet_model.model)}")
+
+    # Finally, load the ControlNet models and initialize the ControlNet extensions.
+    controlnet_extensions: list[XLabsControlNetExtension | InstantXControlNetExtension] = []
+    for controlnet, controlnet_cond in zip(controlnets, controlnet_conds, strict=True):
+        model = exit_stack.enter_context(controlnet.control_model)
+
+        if isinstance(model, XLabsControlNetFlux):
+            controlnet_extensions.append(
+                XLabsControlNetExtension(
+                    model=model,
+                    controlnet_cond=controlnet_cond,
+                    weight=controlnet.control_weight,
+                    begin_step_percent=controlnet.apply_range.begin_step_percent,
+                    end_step_percent=controlnet.apply_range.end_step_percent,
+                )
+            )
+        elif isinstance(model, InstantXControlNetFlux):
+            instantx_control_mode: torch.Tensor | None = None
+            if controlnet.instantx_control_mode is not None and controlnet.instantx_control_mode >= 0:
+                instantx_control_mode = torch.tensor(controlnet.instantx_control_mode, dtype=torch.long)
+                instantx_control_mode = instantx_control_mode.reshape([-1, 1])
+
+            controlnet_extensions.append(
+                InstantXControlNetExtension(
+                    model=model,
+                    controlnet_cond=controlnet_cond,
+                    instantx_control_mode=instantx_control_mode,
+                    weight=controlnet.control_weight,
+                    begin_step_percent=controlnet.apply_range.begin_step_percent,
+                    end_step_percent=controlnet.apply_range.end_step_percent,
+                )
+            )
+        else:
+            raise ValueError(f"Unsupported ControlNet model type: {type(model)}")
+
+    return controlnet_extensions
+
+
+@torch.no_grad()
 def flux_denoise_image(
     model: FluxModel,
     positive: FLUXConditioningInfo | list[FLUXConditioningInfo],
@@ -617,8 +738,8 @@ def flux_denoise_image(
     init_latents: FLuxLatents | None = None,
     denoise_mask: torch.Tensor | None = None,
     control: FluxControlNet | list[FluxControlNet] | None = None,
-    controlnet_vae: VAEModel | None = None,
-    ip_adapter: IPAdapter | list[IPAdapter] | None = None,
+    controlnet_vae: VAEModel | list[VAEModel | None] | None = None,
+    ip_adapter: IPAdapter | Reference | list[IPAdapter] | None = None,
     control_lora: Optional[ControlLoRAModel] = None,
     seed: int = 123454321,
     width: int = 1024,
@@ -731,102 +852,6 @@ def flux_denoise_image(
 
         return clipped_cfg_scale
     
-    def _prep_controlnet_extensions(
-        control: Optional[FluxControlNet | list[FluxControlNet]],
-        controlnet_vae: Optional[VAEModel],
-        latent_height: int,
-        latent_width: int,
-        dtype: torch.dtype,
-        device: torch.device,
-    ) -> list[XLabsControlNetExtension | InstantXControlNetExtension]:
-        # Normalize the controlnet input to list[ControlField].
-        controlnets: list[FluxControlNet]
-        if control is None:
-            controlnets = []
-        elif isinstance(control, FluxControlNet):
-            controlnets = [control]
-        elif isinstance(control, list):
-            controlnets = control
-
-        # TODO(ryand): Add a field to the model config so that we can distinguish between XLabs and InstantX ControlNets
-        # before loading the models. Then make sure that all VAE encoding is done before loading the ControlNets to
-        # minimize peak memory.
-
-        # Calculate the controlnet conditioning tensors.
-        # We do this before loading the ControlNet models because it may require running the VAE, and we are trying to
-        # keep peak memory down.
-        controlnet_conds: list[torch.Tensor] = []
-        for controlnet in controlnets:
-            image = controlnet.image
-
-            # HACK(ryand): We have to load the ControlNet model to determine whether the VAE needs to be run. We really
-            # shouldn't have to load the model here. There's a risk that the model will be dropped from the model cache
-            # before we load it into VRAM and thus we'll have to load it again (context:
-            # https://github.com/invoke-ai/InvokeAI/issues/7513).
-            controlnet_model = controlnet.control_model
-            if isinstance(controlnet_model.model, InstantXControlNetFlux):
-                if controlnet_vae is None:
-                    raise ValueError("A ControlNet VAE is required when using an InstantX FLUX ControlNet.")
-                vae_info = controlnet_vae.vae
-                controlnet_conds.append(
-                    InstantXControlNetExtension.prepare_controlnet_cond(
-                        controlnet_image=image,
-                        vae_info=vae_info,
-                        latent_height=latent_height,
-                        latent_width=latent_width,
-                        dtype=dtype,
-                        device=device,
-                        resize_mode=controlnet.resize_mode,
-                    )
-                )
-            elif isinstance(controlnet_model.model, XLabsControlNetFlux):
-                controlnet_conds.append(
-                    XLabsControlNetExtension.prepare_controlnet_cond(
-                        controlnet_image=image,
-                        latent_height=latent_height,
-                        latent_width=latent_width,
-                        dtype=dtype,
-                        device=device,
-                        resize_mode=controlnet.resize_mode,
-                    )
-                )
-
-        # Finally, load the ControlNet models and initialize the ControlNet extensions.
-        controlnet_extensions: list[XLabsControlNetExtension | InstantXControlNetExtension] = []
-        for controlnet, controlnet_cond in zip(controlnets, controlnet_conds, strict=True):
-            model = controlnet.control_model.model
-
-            if isinstance(model, XLabsControlNetFlux):
-                controlnet_extensions.append(
-                    XLabsControlNetExtension(
-                        model=model,
-                        controlnet_cond=controlnet_cond,
-                        weight=controlnet.control_weight,
-                        begin_step_percent=controlnet.begin_step_percent,
-                        end_step_percent=controlnet.end_step_percent,
-                    )
-                )
-            elif isinstance(model, InstantXControlNetFlux):
-                instantx_control_mode: torch.Tensor | None = None
-                if controlnet.instantx_control_mode is not None and controlnet.instantx_control_mode >= 0:
-                    instantx_control_mode = torch.tensor(controlnet.instantx_control_mode, dtype=torch.long)
-                    instantx_control_mode = instantx_control_mode.reshape([-1, 1])
-
-                controlnet_extensions.append(
-                    InstantXControlNetExtension(
-                        model=model,
-                        controlnet_cond=controlnet_cond,
-                        instantx_control_mode=instantx_control_mode,
-                        weight=controlnet.control_weight,
-                        begin_step_percent=controlnet.begin_step_percent,
-                        end_step_percent=controlnet.end_step_percent,
-                    )
-                )
-            else:
-                raise ValueError(f"Unsupported ControlNet model type: {type(model)}")
-
-        return controlnet_extensions
-    
     def _prep_ip_adapter_extensions(
         ip_adapter_fields: list[IPAdapter],
         pos_image_prompt_clip_embeds: list[torch.Tensor],
@@ -839,17 +864,23 @@ def flux_denoise_image(
         for ip_adapter_field, pos_image_prompt_clip_embed, neg_image_prompt_clip_embed in zip(
             ip_adapter_fields, pos_image_prompt_clip_embeds, neg_image_prompt_clip_embeds, strict=True
         ):
-            ip_adapter_model = ip_adapter_field.ip_adapter_model.model
+            if isinstance(ip_adapter_field, Reference):
+                ip_adapter_model = ip_adapter_field.flux_model(pos_image_prompt_clip_embed.device, dtype)
+                begin, end = ip_adapter_field.begin_step_percent, ip_adapter_field.end_step_percent
+            else:
+                ip_adapter_model = exit_stack.enter_context(ip_adapter_field.ip_adapter_model)
+                begin = ip_adapter_field.apply_range.begin_step_percent
+                end = ip_adapter_field.apply_range.end_step_percent
             assert isinstance(ip_adapter_model, XlabsIpAdapterFlux)
             ip_adapter_model = ip_adapter_model.to(dtype=dtype)
-            if ip_adapter_field.mask is not None:
+            if getattr(ip_adapter_field, "mask", None) is not None:
                 raise ValueError("IP-Adapter masks are not yet supported in Flux.")
             ip_adapter_extension = XLabsIPAdapterExtension(
                 model=ip_adapter_model,
                 image_prompt_clip_embed=pos_image_prompt_clip_embed,
                 weight=ip_adapter_field.weight,
-                begin_step_percent=ip_adapter_field.begin_step_percent,
-                end_step_percent=ip_adapter_field.end_step_percent,
+                begin_step_percent=begin,
+                end_step_percent=end,
             )
             ip_adapter_extension.run_image_proj(dtype=dtype)
             pos_ip_adapter_extensions.append(ip_adapter_extension)
@@ -858,8 +889,8 @@ def flux_denoise_image(
                 model=ip_adapter_model,
                 image_prompt_clip_embed=neg_image_prompt_clip_embed,
                 weight=ip_adapter_field.weight,
-                begin_step_percent=ip_adapter_field.begin_step_percent,
-                end_step_percent=ip_adapter_field.end_step_percent,
+                begin_step_percent=begin,
+                end_step_percent=end,
             )
             ip_adapter_extension.run_image_proj(dtype=dtype)
             neg_ip_adapter_extensions.append(ip_adapter_extension)
@@ -881,7 +912,7 @@ def flux_denoise_image(
     def _normalize_ip_adapter_fields() -> list[IPAdapter]:
         if ip_adapter is None:
             return []
-        elif isinstance(ip_adapter, IPAdapter):
+        elif isinstance(ip_adapter, (IPAdapter, Reference)):
             return [ip_adapter]
         elif isinstance(ip_adapter, list):
             return ip_adapter
@@ -924,7 +955,11 @@ def flux_denoise_image(
                 pos_images.append(pos_image)
                 neg_images.append(neg_image)
 
-            with ip_adapter_field.image_encoder_model as image_encoder_model:
+            with ExitStack() as stack:
+                if isinstance(ip_adapter_field, Reference):
+                    image_encoder_model = ip_adapter_field.encoder(device, inference_dtype)
+                else:
+                    image_encoder_model = stack.enter_context(ip_adapter_field.image_encoder_model)
                 assert isinstance(image_encoder_model, CLIPVisionModelWithProjection)
 
                 clip_image: torch.Tensor = clip_image_processor(images=pos_images, return_tensors="pt").pixel_values
@@ -1093,6 +1128,7 @@ def flux_denoise_image(
         # Prepare ControlNet extensions.
         # Note: We do this before loading the transformer model to minimize peak memory (see implementation).
         controlnet_extensions = _prep_controlnet_extensions(
+            exit_stack=exit_stack,
             control=control,
             controlnet_vae=controlnet_vae,
             latent_height=latent_h,

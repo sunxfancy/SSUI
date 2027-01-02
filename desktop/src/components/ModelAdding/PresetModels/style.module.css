@@ -17,14 +17,14 @@
 
     .cardList {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
         gap: 20px;
-        padding: 20px;
+        padding: 16px 0;
     }
 
     .card {
         position: relative;
-        width: 270px;
+        width: 100%;
         height: 360px;
         border-radius: 8px;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
@@ -102,7 +102,7 @@
 
         .progressWrap {
             position: absolute;
-            bottom: 58px;
+            top: 48px;
             left: 12px;
             right: 12px;
             z-index: 3;
@@ -114,7 +114,7 @@
             left: 0;
             right: 0;
             padding: 20px 12px 12px;
-            background: linear-gradient(to top, rgba(0, 0, 0, 0.8), transparent);
+            background: linear-gradient(to top, rgba(10, 25, 43, 0.97) 45%, transparent);
             border-radius: 0 0 8px 8px;
             z-index: 2;
             display: flex;
@@ -152,3 +152,16 @@
         }
     }
 }
+
+.route { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.route select { padding:6px 10px; border:1px solid #abb3bf; border-radius:4px; }
+.route span { color:#526578; font-size:13px; }
+.name small { display:block; font:12px/1.5 system-ui; overflow-wrap:anywhere; }
+.name small[role=alert] { max-height:90px; overflow:auto; color:#ffccb4; }
+.path { font:12px/1.5 monospace; overflow-wrap:anywhere; color:#526578; margin:10px 0 0; }
+
+.route + .route { margin-top: 10px; }
+.result { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:9px 0; border-bottom:1px solid #dce3eb; font-variant-numeric:tabular-nums; }
+.result strong { flex:1; min-width:145px; }
+.result span { color:#526578; }
+.result b { min-width:105px; color:#176a60; }

@@ -5,11 +5,17 @@ from typing import Optional
 
 import httpx
 from fastapi import APIRouter, Body, Request
+from pydantic import BaseModel
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from starlette.background import BackgroundTask
 
+from server.studio import router as studio_router
+from server.video_studio import router as video_router
+
 router = APIRouter()
+router.include_router(studio_router)
+router.include_router(video_router)
 
 
 @router.get("/api/model")
@@ -21,9 +27,30 @@ async def model(request: Request, model_path: str):
     return data
 
 
+class AdapterMetadata(BaseModel):
+    preview: Optional[str]
+    triggers: list[str]
+    tags: list[str]
+    rank: Optional[str]
+    steps: Optional[str]
+    title: Optional[str]
+    base: Optional[str]
+
+
+@router.get("/api/adapter-info", response_model=AdapterMetadata)
+def adapter_metadata(request: Request, path: str):
+    from fastapi import HTTPException
+    from server.adapter_info import adapter_info, available_adapters
+    for item in available_adapters(request.app.state.config_service.get_installed_models()):
+        if item.path == path:
+            return adapter_info(item.path)
+    raise HTTPException(404, "Unknown installed LoRA")
+
+
 @router.get("/api/available_models")
-async def available_models(request: Request):
-    return request.app.state.config_service.get_installed_models()
+def available_models(request: Request):
+    from server.adapter_info import available_adapters
+    return available_adapters(request.app.state.config_service.get_installed_models())
 
 
 @router.post("/api/hf_download/{client_id}")
@@ -38,11 +65,14 @@ async def hf_download(
         local_dir = os.path.join(
             request.app.state.resources_dir, "hf_models", repo_id
         )
-    if not os.path.exists(local_dir):
-        os.makedirs(local_dir)
+    if request.app.state.use_model_filesystem:
+        os.makedirs(local_dir, exist_ok=True)
 
     model_service = request.app.state.model_service
     websocket_service = request.app.state.websocket_service
+
+    def hf_callback(cid, rid, name, data):
+        websocket_service.send_callback(cid, rid, {name: data})
 
     return JSONResponse(
         content=jsonable_encoder(
@@ -58,7 +88,7 @@ async def hf_download(
             local_dir=local_dir,
             client_id=client_id,
             request_uuid=request_uuid,
-            callback=websocket_service.send_callback,
+            callback=hf_callback,
             finish_callback=websocket_service.send_finish,
         ),
     )
@@ -202,7 +232,7 @@ def _starter_to_preset_group(model) -> dict:
 
 
 @router.get("/api/preset_models")
-async def preset_models():
+async def preset_models(request: Request = None):
     """返回精选的预设模型组列表（每组含主模型与配套依赖）。"""
     from backend.model_manager import starter_models
 
@@ -231,7 +261,21 @@ async def preset_models():
         model = getattr(starter_models, name, None)
         if model is not None:
             items.append(_starter_to_preset_group(model))
-    return {"items": items}
+    from server.preset_download import destination, model_root, plan
+    root = model_root(request.app.state.resources_dir) if request is not None else None
+    for item in items:
+        files = plan(item)
+        item["bytes"] = sum(entry[3] for entry in files)
+        item["fileCount"] = len(files)
+        if root is not None:
+            item["localCount"] = 0
+            for entry in files:
+                try:
+                    if destination(root, entry).stat().st_size == entry[3]:
+                        item["localCount"] += 1
+                except OSError:
+                    pass
+    return {"items": items, "directory": str(root / "presets") if root is not None else None}
 
 
 @router.post("/api/preset_download/{client_id}")
@@ -322,3 +366,13 @@ async def modelscope_model(repo_id: str):
         return JSONResponse({"error": str(exc)}, status_code=400)
     except Exception as exc:
         return JSONResponse({"error": f"ModelScope: {exc}"}, status_code=502)
+
+
+@router.post("/api/preset_models/speed-test")
+def preset_speed_test():
+    """Measure three preset sources with a bounded 100 MB sample per source."""
+    from server.preset_download import speed_test
+    results = speed_test()
+    if results is None:
+        return JSONResponse({"error": "Speed test already running"}, status_code=409)
+    return {"items": results}

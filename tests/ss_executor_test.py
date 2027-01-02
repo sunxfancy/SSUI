@@ -156,7 +156,9 @@ class TestScheduler(unittest.TestCase):
             scheduler = TaskScheduler()
             worker = None
             executor = None
-            with tempfile.TemporaryDirectory() as root:
+            with tempfile.TemporaryDirectory() as root, patch.dict(
+                os.environ, {"SSUI_TRUSTED_PROJECTS": root}
+            ):
                 Path(root, "ssproject.yaml").write_text(
                     "ssui_version: 0.3.0\ndependencies: []\n", encoding="utf-8"
                 )

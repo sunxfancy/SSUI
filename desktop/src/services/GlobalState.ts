@@ -1,6 +1,10 @@
 import { load } from '@tauri-apps/plugin-store';
 import { invoke } from '@tauri-apps/api/core';
 
+export const mockMode = import.meta.env.DEV && import.meta.env.VITE_SSUI_MOCK === '1';
+
+export const browserMock = mockMode && import.meta.env.VITE_SSUI_WEB === '1';
+
 // 全局状态接口
 export interface RootState {
   path: string;
@@ -46,7 +50,8 @@ class GlobalStateManager {
       const production = import.meta.env.PROD;
 
       if (!production) {
-        const isUIServerUsed = await checkPort(7420);
+        if (browserMock) await import('../browserMock');
+        const isUIServerUsed = mockMode || await checkPort(7420);
         const path: string = await invoke("get_dev_root");
         // 7420 是 functional_ui 开发服，自带到 7422 的代理。
         // 否则留在当前页面（桌面 Vite，1420），由它转发，避免 WebView 直连 7422。

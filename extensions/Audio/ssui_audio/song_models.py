@@ -119,6 +119,10 @@ def generate_song(
                 Path(__file__).resolve().parent / "heart_rocm_runner.py"
                 if rocm_paths else source / "examples" / "run_music_generation.py"
             )
+            if not rocm_paths and dependency_dir and (Path(dependency_dir) / "heart_cuda_shim").is_dir():
+                # Keep the CUDA runner, but isolate torchtune's training imports.
+                rocm_paths = [Path(dependency_dir).resolve() / "heart_cuda_shim", source / "src"]
+                rocm_environment["SSUI_HEARTMULA_DEPS"] = str(Path(dependency_dir).resolve())
             with tempfile.TemporaryDirectory(prefix="ssui-heartmula-") as tmp:
                 lyrics_file, tags_file = Path(tmp) / "lyrics.txt", Path(tmp) / "tags.txt"
                 lyrics_file.write_text(lyrics, encoding="utf-8")

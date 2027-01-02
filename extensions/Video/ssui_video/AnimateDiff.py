@@ -19,6 +19,15 @@ from ssui.config import SSUIConfig
 from ssui.controller import Random, Slider
 
 
+def _local_weights():
+    root = Path(os.environ.get("SSUI_MODEL_DIR", Path(__file__).resolve().parents[3] / "models")) / "video-smoke"
+    checkpoint = root / "sd1/DreamShaper_8_pruned.safetensors"
+    if not checkpoint.is_file():
+        checkpoint = root / "sd1/dreamshaper_8.safetensors"
+    return (Path(os.environ.get("SSUI_ANIMATEDIFF_CHECKPOINT", checkpoint)),
+            Path(os.environ.get("SSUI_ANIMATEDIFF_MOTION", root / "animatediff/mm_sd_v15_v2.ckpt")))
+
+
 class AnimateDiffModel:
     def __init__(
         self,
@@ -34,6 +43,10 @@ class AnimateDiffModel:
         quantize = int8_quantizer(quantization)
         if bool(checkpoint_path) != bool(motion_path):
             raise ValueError("Provide both checkpoint_path and motion_path, or neither")
+        if not checkpoint_path:
+            checkpoint, motion = _local_weights()
+            if checkpoint.is_file() and motion.is_file():
+                checkpoint_path, motion_path = str(checkpoint), str(motion)
         if not checkpoint_path:
             download_models(["DreamShaper_8", "AnimateDiff_v2"])
             checkpoint_path = "models/stable_diffusion/dreamshaper_8.safetensors"
@@ -64,9 +77,7 @@ class AnimateDiffModel:
     @staticmethod
     def load_local(quantization: str = "none", lora_path: str = "", lora_weight: float = 1.0, *, cpu_offload: bool = False) -> "AnimateDiffModel":
         """Load the verified local weights used by the Mac example workflow."""
-        root = Path(__file__).resolve().parents[3] / "models/video-smoke"
-        checkpoint = Path(os.environ.get("SSUI_ANIMATEDIFF_CHECKPOINT", root / "sd1/dreamshaper_8.safetensors"))
-        motion = Path(os.environ.get("SSUI_ANIMATEDIFF_MOTION", root / "animatediff/mm_sd_v15_v2.ckpt"))
+        checkpoint, motion = _local_weights()
         if not checkpoint.is_file() or not motion.is_file():
             raise FileNotFoundError("Download AnimateDiff weights first: yarn test:video:smoke --download-only")
         return AnimateDiffModel(str(checkpoint), str(motion), quantization=quantization, lora_path=lora_path, lora_weight=lora_weight, cpu_offload=cpu_offload)

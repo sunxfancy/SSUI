@@ -19,10 +19,14 @@ const packDirs = [
 
 // 要打包的JS输出目录（忽略gitignore规则）
 const packDirsJsOutput = [
+  'frontend/film_studio/dist',
   'frontend/functional_ui/dist'
 ];
 
 const packFiles = [
+  'examples/basic/workflow-text-chat.py',
+  'examples/advance/workflow-video-local.py',
+  'examples/advance/workflow-video-wan21.py',
   'flow_compiler.py',
   'extensions/Readme.md',
   'dependencies/native_cuda.py',
@@ -199,7 +203,7 @@ async function main() {
     console.warn(`警告: 示例目录不存在 - ${workflowSourceDir}`);
   }
 
-  for (const filename of ['workflow-wan21.py', 'workflow-cogvideo2b.py',
+  for (const filename of ['workflow-wan21.py', 'workflow-cogvideo2b.py', 'workflow-video-local.py',
       'workflow-text-to-3d.py', 'workflow-motion.py', 'workflow-mdm.py']) {
     copyFile(path.resolve(__dirname, '../../examples/advance', filename), path.join(workflowTargetDir, filename));
   }

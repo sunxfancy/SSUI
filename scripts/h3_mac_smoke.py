@@ -1,6 +1,7 @@
 """Fixed-revision H3 T2VA smoke test through the SSUI node's MPS runner."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -42,7 +43,7 @@ def _run_guarded(command):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model-dir", type=Path, default=ROOT / "models/h3-mac")
+    parser.add_argument("--model-dir", type=Path, default=Path(os.environ.get("SSUI_MODEL_DIR", ROOT / "models")) / "h3-mac")
     parser.add_argument("--output", type=Path, default=ROOT / "output/h3-mps/h3.mp4")
     parser.add_argument("--download-only", action="store_true")
     parser.add_argument("--size", type=int, default=128)

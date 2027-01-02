@@ -38,17 +38,27 @@ class TestRunnerIsolation(unittest.TestCase):
         self.assertTrue(success)
         loader.loadTestsFromName.assert_called_once_with("tests.ss_executor_test")
 
+    def assert_wan_isolation(self, loader, child):
+        expected = ['tests.wan_dual_test', 'tests.wan_training_test']
+        for call in loader.loadTestsFromName.call_args_list:
+            self.assertNotIn(call.args[0], expected)
+        modules = []
+        for call in child.call_args_list:
+            command = call.args[0]
+            self.assertEqual(command[0], sys.executable)
+            self.assertEqual(command[-2], '--test')
+            modules.append(command[-1])
+        self.assertCountEqual([m for m in modules if not m.startswith('tests.model.')], expected)
+        return [m for m in modules if m.startswith('tests.model.')]
+
     def test_real_models_use_clean_interpreters(self):
         success, loader, child = self.run_with(['runner'], True)
         self.assertTrue(success)
-        self.assertGreater(child.call_count, 0)
+        self.assertTrue(self.assert_wan_isolation(loader, child))
         for call in loader.loadTestsFromName.call_args_list:
             self.assertFalse(call.args[0].startswith('tests.model.'))
-        for call in child.call_args_list:
-            self.assertEqual(call.args[0][0], sys.executable)
-            self.assertTrue(call.args[0][-1].startswith('tests.model.'))
 
     def test_default_does_not_launch_real_models(self):
-        success, _, child = self.run_with(['runner'], False)
+        success, loader, child = self.run_with(['runner'], False)
         self.assertTrue(success)
-        child.assert_not_called()
+        self.assertEqual(self.assert_wan_isolation(loader, child), [])

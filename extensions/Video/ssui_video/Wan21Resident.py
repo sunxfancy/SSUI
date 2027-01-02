@@ -26,6 +26,9 @@ class Wan21Model:
         # Keeping these models resident avoids copying the 11 GB UMT5 model
         # back to a small host during transitions between pipeline stages.
         apply_manager_lora(manager, lora_path, lora_weight)
+        from backend.runtime_offload import configure_pending
+        for component in manager.model:
+            configure_pending(component, manager.device)
         return Wan21Model(WanVideoPipeline.from_model_manager(manager))
 
 

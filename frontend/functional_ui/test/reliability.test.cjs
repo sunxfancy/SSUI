@@ -10,7 +10,7 @@ function load(file, name, globals = {}) {
     setState(patch) { Object.assign(this.state, typeof patch === 'function' ? patch(this.state) : patch); }
   }
   const react = { Component, createRef: () => ({ current: null }) };
-  const ctx = { exports: {}, console, URLSearchParams, self: {}, Date, AbortController, DOMException, ...globals,
+  const ctx = { exports: {}, crypto: require('node:crypto').webcrypto, console, URLSearchParams, self: {}, Date, AbortController, DOMException, ...globals,
     fetch: (...args) => ctx.request(...args),
     require: id => id === 'react' ? { ...react, default: react } : id === 'ssui_components' ? { PersistentComponent: Component } : {} };
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(`${__dirname}/../src/ui/${file}.tsx`, 'utf8'), {
@@ -55,6 +55,52 @@ test('run maps output keys and rejects malformed results', async () => {
   ctx.request = async () => response(['hello']); await ui.handleRun(); assert.equal(output, 'hello');
   ctx.request = async () => response({ unexpected: true }); await ui.handleRun();
   assert.equal(ui.state.runError, '执行器返回了无法识别的结果格式');
+  assert.equal(ui.state.hasRun, false);
+});
+test('submits typed edits and cancels only this queued run, waiting for execute confirmation', async () => {
+  const { Type, ctx } = load('functional/FunctionalUI', 'FunctionalUI');
+  const ui = new Type({ path: 'a.py' });
+  Object.assign(ui.state, { loading: false, functions: { main: { params: { count: 'int', enabled: 'bool' }, returns: [] } } });
+  const values = { count: 0, enabled: false };
+  for (const key of Object.keys(values)) ui.refInputs.set(key, { current: {
+    onExecute: () => values[key], onUpdate: value => { values[key] = value; },
+  } });
+  const pending = deferred();
+  const calls = [];
+  ctx.request = (url, options) => {
+    calls.push({ url, options });
+    return calls.length === 1 ? pending.promise : response({ success: true });
+  };
+  const run = ui.handleRun();
+  assert.deepEqual(JSON.parse(calls[0].options.body).params, values);
+  const id = calls[0].options.headers['X-SSUI-Task-Id'];
+  assert.match(id, /^[a-f0-9-]{36}$/);
+  await ui.handleCancel();
+  assert.equal(calls[1].url, '/api/tasks/' + id + '/cancel');
+  assert.equal(calls[1].options.method, 'POST');
+  assert.equal(ui.state.cancelled, false);
+  pending.resolve(response({ cancelled: true }));
+  await run;
+  assert.equal(ui.state.cancelled, true);
+  Object.assign(values, { count: 4, enabled: true });
+  ui.restoreScalars();
+  assert.deepEqual(values, { count: 0, enabled: false });
+  assert.equal(ui.state.running, false);
+  assert.equal(ui.state.hasRun, false);
+});
+test('cancel refusal does not lose the response of a running task', async () => {
+  const { Type, ctx } = load('functional/FunctionalUI', 'FunctionalUI');
+  const ui = new Type({ path: 'a.py' });
+  Object.assign(ui.state, { loading: false, functions: { main: { params: {}, returns: [] } } });
+  const pending = deferred();
+  ctx.request = url => url.endsWith('/cancel') ? response({ success: false }) : pending.promise;
+  const run = ui.handleRun();
+  await ui.handleCancel();
+  assert.match(ui.state.cancelError, /未取消/);
+  pending.resolve(response([]));
+  await run;
+  assert.equal(ui.state.hasRun, true);
+  assert.equal(ui.state.cancelError, null);
 });
 test('late details cannot overwrite newer selection', async () => {
   const { Type, ctx } = load('functional/Details', 'DetailsPanel');

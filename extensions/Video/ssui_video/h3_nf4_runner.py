@@ -104,6 +104,12 @@ def main() -> int:
             "computation_dtype": torch.bfloat16,
             "computation_device": "cuda",
         }
+        processor_dir = model_root / "FL2VA" / "processor"
+        processor_config = (
+            ModelConfig(path=str(processor_dir))
+            if (processor_dir / "tokenizer.json").is_file()
+            else ModelConfig(model_id=args.processor_model_id, origin_file_pattern="FL2VA/processor/")
+        )
         pipe = MiniMaxH3Pipeline.from_pretrained(
             torch_dtype=torch.bfloat16,
             device="cuda",
@@ -111,10 +117,7 @@ def main() -> int:
                 ModelConfig(path=str(model_root / name), **vram_config)
                 for name in NF4_FILES
             ],
-            processor_config=ModelConfig(
-                model_id=args.processor_model_id,
-                origin_file_pattern="FL2VA/processor/",
-            ),
+            processor_config=processor_config,
             vram_limit=vram_limit,
         )
 

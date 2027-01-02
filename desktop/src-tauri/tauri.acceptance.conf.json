@@ -1,0 +1,8 @@
+{
+  "productName": "SSUI Studio Acceptance",
+  "identifier": "com.ssui.studio.acceptance",
+  "bundle": {
+    "publisher": "SSUI Studio Acceptance",
+    "targets": ["nsis"]
+  }
+}

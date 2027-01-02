@@ -20,7 +20,7 @@ def main():
     parser.add_argument('--duration',type=float,default=2.)
     parser.add_argument('--steps',type=int,default=20)
     parser.add_argument('--output',type=Path,default=ROOT/'output/kimodo-mac')
-    parser.add_argument('--models',type=Path,default=ROOT/'models/kimodo-mac')
+    parser.add_argument('--models',type=Path,default=Path(os.environ.get("SSUI_MODEL_DIR", ROOT / "models")) / "kimodo-mac")
     args=parser.parse_args()
     if args.workflow:
         sys.path[:0]=[str(ROOT),str(ROOT/'extensions/Motion')]

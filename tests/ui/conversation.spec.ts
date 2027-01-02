@@ -25,7 +25,7 @@ test('single context workflow opens chat, sends model/LoRA and roundtrips return
     await expect(page.getByRole('button', { name: '运行 chat' })).toHaveCount(0);
     await expect(page.locator('.details-empty')).toBeAttached();
     await page.getByRole('textbox', { name: '文本模型', exact: true }).fill('D:/Models/text');
-    await page.getByLabel('LoRA（可选）').fill('D:/Models/lora');
+    await page.getByLabel('LoRA 文件').fill('D:/Models/lora');
     await page.getByLabel('LoRA 权重').fill('0.8');
     await page.getByText('仅使用本地文件', { exact: true }).click();
     await expect(page.getByRole('checkbox', { name: '仅使用本地文件' })).toBeChecked();

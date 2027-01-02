@@ -39,8 +39,11 @@ class HunyuanVideoPipeline(BasePipeline):
     def enable_vram_management(self):
         self.vram_management = True
         self.enable_cpu_offload()
-        self.text_encoder_2.enable_auto_offload(dtype=self.torch_dtype, device=self.device)
-        self.dit.enable_auto_offload(dtype=self.torch_dtype, device=self.device)
+        for component in (self.text_encoder_2, self.dit):
+            # Accelerate already materializes managed layers on demand. A
+            # second offloader would deepcopy their unmaterialized meta tensors.
+            if not getattr(component, "_ssui_residency", None) and not hasattr(component, "_hf_hook"):
+                component.enable_auto_offload(dtype=self.torch_dtype, device=self.device)
 
 
     def fetch_models(self, model_manager: ModelManager):

@@ -6,6 +6,19 @@ const { loadConfig, validateConfig, resolveDependencies, renderRequirements, gen
 const { extensionRequirements } = require('./combine_requirements.cjs');
 const { parseArgs, compileArgs, parseLockFile } = require('./update_lock.cjs');
 const { main: generate } = require('./generate_requirements.cjs');
+const { prepare: prepareMacos } = require('./macos_prerequisites.cjs');
+
+test('macOS native Pynini build preserves caller flags and requires GRM libraries', () => {
+  const env = { CPLUS_INCLUDE_PATH: '/custom/include', LIBRARY_PATH: '/custom/lib', LDFLAGS: '-Wl,-rpath,/custom/lib' };
+  const run = (_command, args) => args[0] === '--prefix' ? '/opt/homebrew/opt/openfst\n' : 'openfst 1.8.4\n';
+  const result = prepareMacos({ platform: 'darwin', env, run, exists: () => true });
+  assert.equal(result.CPLUS_INCLUDE_PATH, '/opt/homebrew/opt/openfst/include:/custom/include');
+  assert.equal(result.LIBRARY_PATH, '/opt/homebrew/opt/openfst/lib:/custom/lib');
+  assert.equal(result.LDFLAGS, '-L/opt/homebrew/opt/openfst/lib -Wl,-rpath,/custom/lib');
+  assert.throws(() => prepareMacos({ platform: 'darwin', env, run,
+    exists: file => !file.endsWith('libfstfar.dylib') }), /GRM prerequisite missing/);
+  assert.deepEqual(prepareMacos({ platform: 'win32', env, run: () => { throw new Error('must not run brew'); } }), env);
+});
 
 function sample() {
   return {
@@ -110,6 +123,7 @@ test('lock compilation uses the requested target, Python version and unchanged l
   assert.throws(() => parseArgs(['--target']), /缺少/);
   assert.throws(() => parseArgs(['--target', 'linux-arm64-qnn']), /尚未提供/);
   const args = compileArgs('macosx', 'in file.txt', 'macosx.lock', true);
+  assert.equal(args[args.indexOf('--build-constraints') + 1], path.join(__dirname, 'build-constraints.txt'));
   assert.equal(args[args.indexOf('--python-platform') + 1], 'aarch64-apple-darwin');
   assert.equal(args[args.indexOf('--python-version') + 1], config.python.version);
   assert.ok(args.includes('in file.txt'));
@@ -183,4 +197,27 @@ test('generated lock graph preserves uv root and reverse-dependency annotations'
   const cuda = resolveDependencies(profileFromName('windows'));
   assert.ok(cuda.requirements.some(line => line.startsWith('nvdiffrast @ ') && line.includes('/v0.3.3.1/')));
   assert.ok(!cuda.requirements.some(line => line.startsWith('natten ')));
+});
+
+test('CosyVoice CUDA dependencies use one ONNX runtime and retain native platform wheels', () => {
+  const spec = loadConfig();
+  for (const os of ['linux', 'windows']) {
+    const { requirements } = resolveDependencies({ os, arch: 'x64', backend: 'cuda' }, spec);
+    assert.ok(requirements.includes('onnxruntime-gpu==1.22.0'));
+    assert.ok(!requirements.some(line => /^onnxruntime[<>=@]/.test(line)));
+    assert.ok(requirements.includes('HyperPyYAML==1.2.2'));
+    assert.ok(requirements.includes('ruamel.yaml==0.18.6'));
+    assert.ok(requirements.includes('pyarrow==20.0.0'));
+    const pynini = requirements.find(line => line.startsWith('pynini'));
+    assert.ok(os === 'windows' ? pynini.includes('win_amd64.whl') : pynini === 'pynini==2.1.6.post1');
+  }
+});
+
+
+test('all supported profiles include the shared Voice WAV dependency', () => {
+  const spec = loadConfig();
+  for (const profile of config.profiles) {
+    const { requirements } = resolveDependencies(profile, spec);
+    assert.ok(requirements.some(line => /^soundfile[<>=@]/i.test(line)));
+  }
 });

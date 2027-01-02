@@ -27,6 +27,17 @@ def serialize_result(result, project_root):
             result._image.save(path)
         elif isinstance(result, Mesh):
             result._model.export(path)
+        elif result.path and not result.frames:
+            # Keep the original audio track, but never publish arbitrary file paths.
+            source = Path(result.path)
+            if (source.is_symlink() or source.suffix.lower() != ".mp4" or result._format != "mp4"
+                    or not any(source.resolve().is_relative_to(base.resolve())
+                               for base in (output, Path.cwd() / "output"))):
+                raise ValueError("Expected a generated MP4 under output")
+            import imageio.v2 as iio
+            with iio.get_reader(str(source), format="ffmpeg") as reader:
+                reader.get_data(0)
+            shutil.copyfile(source, path)
         else:
             if result._format != 'mp4':
                 raise ValueError('Video output currently supports mp4')
@@ -52,6 +63,8 @@ def serialize_result(result, project_root):
             item.unlink(missing_ok=True)
         raise
     payload = {'type': kind, 'path': str(path)}
+    if isinstance(result, Video) and result.metadata:
+        payload["metadata"] = result.metadata
     if artifacts:
         payload['artifacts'] = artifacts
     return payload

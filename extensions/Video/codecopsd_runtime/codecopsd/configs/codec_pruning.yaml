@@ -1,0 +1,68 @@
+# On-Policy Codec Distillation for Efficient All-in-One Video Generation (CodecOPSD).
+#
+# Authors: Boyang Wang, Kevin Blackburn-Matzen, Oindrila Saha, Matheus Gadelha, Zezhou Cheng
+#
+# Copyright (c) 2026 The CodecOPSD Authors. All rights reserved.
+#
+# Codec pruning is a contribution of this paper; please cite it if you use, modify, or port this code.
+
+# Codec pruning: which reference / condition tokens the CodecOPSD students are given (src/codecopsd/codec_pruning).
+# These are the settings the students were trained with; any change changes the masks.
+
+token_px: 32            # one token = 32 x 32 pixels in one token frame (MiniMax-H3: VAE stride 16 x patch 2)
+min_kept_tokens: 1      # an all-dropped mask keeps its first token
+
+encode:                 # x264 re-encode of the uint8 RGB frames
+  fps: 16
+  pix_fmt: yuv444p
+  x264_params: scenecut=0:bframes=0:ref=1:aq-mode=0   # after keyint = min-keyint = gop
+  threads: one per two 16-px macroblock rows          # x264's own choice on a machine with many CPUs, fixed for every machine
+
+decide:                 # per token: largest motion vector, mean |luma residual|; skipped macroblocks count as 0
+  motion_scale: sqrt(H * W / (480 * 640))   # the motion threshold is given at 480 x 640
+  residual_scale: sqrt(s0 / max(s0, min(H, W)))   # a form with residual_short_side s0: its residual threshold is
+                                                  # given at short side s0 and falls with the square root above it
+
+kinds:                  # the two forms a reference or condition is pruned in
+  video:                # videos (RGB references and condition videos)
+    preset: ultrafast
+    crf: 33
+    gop: 250
+    motion_px: 5.0      # keep when the largest motion reaches this
+    residual: 1.0       # or when the mean |residual| exceeds this
+    residual_short_side: null   # the residual threshold is the same at every size
+  image:                # pictures: one intra frame
+    preset: superfast
+    crf: 35
+    gop: 1
+    motion_px: 4.0
+    residual: 1.5
+    residual_short_side: 1024   # 1.5 is set at short side 1024: a larger picture uses
+                                # 1.5 x sqrt(1024 / short side) (1536: 1.22, 2048: 1.06); 1024 and below: 1.5
+
+# Per-condition settings: a condition named here is pruned with its form's settings above, these entries replacing
+# theirs (`keep_mask(condition, kind="motion_track")`). A condition not named here uses its form as is.
+# The MiniMax-H3 students use only the plain `video` / `image` settings; the Cosmos 3 students use `degradation` for
+# their blur control (configs/cosmos3.yaml).
+conditions:
+  motion_track:                       # sparse point tracks: small markers that move a little
+    motion_px: 1.0
+    residual: 0.5
+  bbox:                               # layout boxes: flat shapes fixed by their corners, which move from 1 px / frame
+    motion_px: 1.0
+    residual: 0.1
+  degradation:                        # degraded real video (blur, low resolution): a finer motion search
+    preset: veryfast
+
+priority_drop:          # drop exactly a share of a video's tokens, lowest priority r * (1 + lam * m) first (r, m:
+                        # percentile ranks of residual / motion among all the video's tokens; ties: earlier token kept)
+  lam: 1.0
+  video_default: 0.70   # the default for video references: 70 % dropped at every resolution and length (MiniMax-H3)
+  select: max           # max: a video whose threshold decision already drops more than the share keeps that decision
+                        # (drop = max(threshold drop, share)); exact: always exactly the share
+
+vlm_drop:               # the student's text encoder reads only these vision tokens of its references; a video: the
+                        # transformer's own tokens (its priority-drop mask, reused)
+  picture_threshold_scale: 0.25   # picture: the image thresholds x 0.25 (more kept than for the transformer) OR the
+                                  # transformer's mask (the short-side scaling applies as for the transformer);
+                                  # MiniMax-H3-Image too (its LoRA file records 1.0)

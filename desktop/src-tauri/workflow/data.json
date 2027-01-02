@@ -33,7 +33,8 @@
       "fileList": [
         "ssproject.yaml",
         "workflow-wan21.py",
-        "workflow-cogvideo2b.py"
+        "workflow-cogvideo2b.py",
+        "workflow-video-local.py"
       ]
     },
     {

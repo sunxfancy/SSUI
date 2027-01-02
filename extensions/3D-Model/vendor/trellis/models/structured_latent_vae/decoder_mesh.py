@@ -164,6 +164,11 @@ class SLatMeshDecoder(SparseTransformerBase):
         h = super().forward(x)
         for block in self.upsample:
             h = block(h)
+            if h.device.type == "mps" and not self.training:
+                # The next resolution never reuses this block's neighbor pairs.
+                h = sp.SparseTensor(h.feats, h.coords, shape=h.shape, layout=h.layout)
+                torch.mps.synchronize()
+                torch.mps.empty_cache()
         h = h.type(x.dtype)
         h = self.out_layer(h)
         return self.to_representation(h)

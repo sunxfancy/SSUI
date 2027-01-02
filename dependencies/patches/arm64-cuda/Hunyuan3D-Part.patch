@@ -1,0 +1,54 @@
+diff --git a/P3-SAM/demo/auto_mask.py b/P3-SAM/demo/auto_mask.py
+index 45ff254..e46451a 100755
+--- a/P3-SAM/demo/auto_mask.py
++++ b/P3-SAM/demo/auto_mask.py
+@@ -6,7 +6,7 @@ import numpy as np
+ import argparse
+ import trimesh
+ from sklearn.decomposition import PCA
+-import fpsample
++from torch_cluster import fps
+ from tqdm import tqdm
+ import threading
+ import random
+@@ -776,8 +776,7 @@ def mesh_sam(
+     if show_info:
+         print(f"点数：{mesh.vertices.shape[0]} 面片数：{mesh.faces.shape[0]}")
+ 
+-    point_num = 100000
+-    prompt_num = 400
++    # Respect sampling parameters supplied by AutoMask.
+     with Timer("获取邻接面片"):
+         face_adjacency = mesh.face_adjacency
+     with Timer("处理邻接面片"):
+@@ -813,7 +812,7 @@ def mesh_sam(
+             print("PCA获取特征颜色")
+ 
+     with Timer("FPS采样提示点"):
+-        fps_idx = fpsample.fps_sampling(_points, prompt_num)
++        fps_idx = fps(torch.as_tensor(_points, dtype=torch.float32, device="cuda"), ratio=prompt_num / len(_points), random_start=False).cpu().numpy()[:prompt_num]
+         _point_prompts = _points[fps_idx]
+     if save_mid_res:
+         trimesh.points.PointCloud(_point_prompts, colors=_colors_pca[fps_idx]).export(
+diff --git a/P3-SAM/model.py b/P3-SAM/model.py
+index 15d64d1..6911f64 100644
+--- a/P3-SAM/model.py
++++ b/P3-SAM/model.py
+@@ -4,7 +4,7 @@ import torch
+ import torch.nn as nn 
+ sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'XPart/partgen'))
+ from models import sonata
+-from utils.misc import smart_load_model
++# Unused X-Part import omitted for isolated inference.
+ 
+ '''
+ This is the P3-SAM model.
+@@ -15,7 +15,7 @@ The model is composed of three parts:
+ '''
+ def build_P3SAM(self): #build p3sam
+     ######################## Sonata ########################
+-    self.sonata = sonata.load("sonata", repo_id="facebook/sonata", download_root='/root/sonata')
++    self.sonata = sonata.load(os.environ.get("SSUI_SONATA_CHECKPOINT", "sonata"), repo_id="facebook/sonata", download_root=os.path.join(os.path.expanduser("~"), ".cache/sonata/ckpt"))
+     self.mlp = nn.Sequential(
+             nn.Linear(1232, 512),
+             nn.GELU(),

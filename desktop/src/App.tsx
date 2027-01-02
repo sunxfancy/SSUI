@@ -1,3 +1,6 @@
+import {VideoStudio} from './VideoStudio'
+import {Studio} from './ImageStudio'
+import type {Preset} from './studio'
 import {useEffect, useRef, useState} from 'react';
 import { connectAgent, agentObject, agentString } from 'ssui_components';
 import { desktopAgentCommands } from './services/AgentCommands';
@@ -14,14 +17,14 @@ import { open } from '@tauri-apps/plugin-dialog';
 import NewWorkflow from './components/NewWorkflow.tsx';
 import { Extensions } from './components/Extensions';
 import { ModelManagerProvider } from './providers/ModelManagerProvider';
-import GlobalStateManager from './services/GlobalState.ts';
+import GlobalStateManager, { browserMock } from './services/GlobalState.ts';
 import {Navbar} from "./components/Navbar";
 import { TabPanel } from '@blueprintjs/core'
 import FileOpenerProvider from './providers/FileOpenerProvider.ts';
 import { ExtensionsProvider } from './providers/ExtensionsProvider.ts';
 
 const App = () => {
-    const [ currentWorkspace, setCurrentWorkspace ] = useState('')
+    const [ currentWorkspace, setCurrentWorkspace ] = useState(browserMock ? 'examples/basic' : '')
     const [ isNewWorkflowDialogOpen, setIsNewWorkflowDialogOpen ] = useState(false)
     const [ navIndex, setNavIndex ] = useState(0)
     const tabWindowManagerRef = useRef<TabWindowManager>(null)
@@ -63,7 +66,16 @@ const App = () => {
         setIsNewWorkflowDialogOpen(true)
     }
 
+    const studio = (training:boolean, file='', preset?:Preset):void => {
+        const title = training ? (file.split(/[\\/]/).pop() || 'LoRA 训练中心') : '图像生成'
+        const key = file || (training ? 'training' : preset ? 'generate-'+preset.path : 'generate')
+        tabWindowManagerRef.current?.openReactComponent(
+            <Studio key={key} file={file} preset={preset} training={training} acquire={addModel}
+                openFile={onFileOpen} generate={p=>studio(false,'',p)} />, title, key)
+    }
+
     const onFileOpen = async (filePath: string) => {
+        if (/\.loratrain$/i.test(filePath)) return studio(true,filePath)
         const rootState = GlobalStateManager.getInstance().getRootState();
         const defaultUrl = await FileOpenerProvider.constructDefaultUrl(filePath);
         const host = rootState?.host || 'localhost';
@@ -72,7 +84,7 @@ const App = () => {
     }
 
     const addModel = () => {
-        tabWindowManagerRef.current?.openReactComponent(<ModelAddingPage />, "添加模型");
+        tabWindowManagerRef.current?.openReactComponent(<ModelAddingPage />, i18n.t("acquire.title"), "model-acquisition");
     }
 
     const openSettings = () => {
@@ -100,7 +112,10 @@ const App = () => {
             <Allotment>
                 <Allotment.Pane preferredSize={360} minSize={360} maxSize={500}>
                     <div style={{ display: 'flex', height: '100%' }}>
-                        <Navbar navIndex={navIndex} updateNavIndex={setNavIndex} openSettings={openSettings} />
+                        <Navbar studio={studio} acquireModels={addModel} navIndex={navIndex} updateNavIndex={setNavIndex} openSettings={openSettings}
+                            video={() => tabWindowManagerRef.current?.openReactComponent(<VideoStudio />, '视频生成', 'video-studio')}
+                            openFilm={() => tabWindowManagerRef.current?.openFile("Film Studio",
+                                (import.meta.env.DEV ? window.location.origin : getApiBaseUrl()) + "/film_studio/")} />
                         {/*<GenerateNavContent></GenerateNavContent>*/}
                         <div style={{ width: '100%', overflow: 'hidden' }}>
                             <TabPanel

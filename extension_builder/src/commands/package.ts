@@ -4,6 +4,7 @@ import { execSync } from 'child_process';
 import chalk from 'chalk';
 import * as tar from 'tar';
 import YAML from 'yaml';
+import { apiVersion, extensionName } from '../utils/templates';
 
 export async function packageExtension(outputDir?: string): Promise<void> {
   console.log(chalk.blue('打包扩展...'));
@@ -28,6 +29,12 @@ export async function packageExtension(outputDir?: string): Promise<void> {
     // 解析配置文件
     const configFile = fs.readFileSync(configPath, 'utf8');
     const config = YAML.parse(configFile);
+    if (typeof config?.name !== 'string' || !extensionName.test(config.name)) {
+      throw new Error('无效的扩展名称');
+    }
+    if (config.api_version !== undefined && config.api_version !== apiVersion) {
+      throw new Error(`不兼容的插件 API，请使用 api_version: "${apiVersion}"`);
+    }
     
     // 检查package.json并执行打包命令
     const packageJsonPath = path.join(currentDir, 'package.json');
