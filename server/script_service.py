@@ -1,5 +1,6 @@
 from backend.code_trust import require_script, trusted_extension
 import ast
+from ssui.backend_adapter import public_type_module
 import os
 from typing import TYPE_CHECKING, Dict, Any, get_type_hints, get_origin, get_args, Union
 import types
@@ -28,15 +29,18 @@ class ScriptService:
                 return {"error": "Project root not found"}
             
             loader = SSLoader()
-            loader.load(script_path)
-            loader.Execute()
+            try:
+                loader.load(script_path)
+                loader.Execute()
+            finally:
+                loader.close()
             
             def getTypeName(t):
                 if get_origin(t) in (Union, types.UnionType):
                     return "typing.Union[" + ", ".join(getTypeName(a) for a in get_args(t)) + "]"
                 result = ""
                 if hasattr(t, "__module__"):
-                    result += t.__module__ + "."
+                    result += public_type_module(t.__module__) + "."
                 result += t.__name__
                 if hasattr(t, "__args__"):
                     result += "["
