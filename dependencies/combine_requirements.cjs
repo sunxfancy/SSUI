@@ -33,7 +33,7 @@ function main() {
   const lines = [...new Set([...resolved.requirements, ...extensionRequirements(path.join(root, 'extensions'))])];
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, '# Generated from dependencies/dependencies.yaml and extension manifests. DO NOT EDIT.\n'
-    + [...lines, ...resolved.extraIndexes.map(url => '--extra-index-url ' + url)].join('\n') + '\n');
+    + [...lines, ...resolved.extraIndexes.map(url => '--extra-index-url ' + url)].join('\n') + '\n', 'utf8');
   console.log('Generated: ' + outputPath);
 }
 

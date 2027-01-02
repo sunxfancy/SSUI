@@ -1,5 +1,8 @@
 """Behavioral tests for dependency injection, isolation and lifecycle."""
 import unittest
+import sys
+import subprocess
+from backend.plugins.runtime import ModelStore
 
 from backend.plugins import AssemblyError, Plugin, PluginRegistry, PluginState
 from unittest.mock import Mock, patch
@@ -73,3 +76,55 @@ class BackendPluginsTest(unittest.TestCase):
             registry.discover()
         self.assertEqual(set(registry.discovery_errors), {"a", "b"})
         self.assertEqual(registry.assemble().capabilities, {"ok": 42})
+
+    def test_model_stores_are_per_application(self):
+        a, b = ModelStore(), ModelStore()
+        first = a.get_or_load("model", object)
+        self.assertIs(a.get_or_load("model", object), first)
+        self.assertIsNot(b.get_or_load("model", object), first)
+        a.clear()
+        self.assertIsNot(a.get_or_load("model", object), first)
+
+    def test_discovery_does_not_import_inference_libraries(self):
+        result = subprocess.run([sys.executable, "-c", "from backend.application import create_application; "
+            "import sys; app = create_application(external=False); "
+            "assert 'torch' not in sys.modules; assert 'diffusers' not in sys.modules; app.close()"],
+            capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_runner_reports_failures_and_honors_pre_cancel(self):
+        from backend.contracts.services import ExecutionContext
+        from backend.plugins.runtime import SubprocessRunner
+        runner = SubprocessRunner()
+        context = ExecutionContext(progress=lambda line: None)
+        with self.assertRaisesRegex(RuntimeError, "7.*diagnostic"):
+            runner.run([sys.executable, "-c", "print('diagnostic'); raise SystemExit(7)"], context=context)
+        context.cancelled.set()
+        with self.assertRaises(InterruptedError):
+            runner.run([sys.executable, "-c", "raise SystemExit(0)"], context=context)
+
+    def test_external_entrypoint_registers_without_special_treatment(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        def register(registry):
+            registry.register(Plugin("external", ("external",), lambda: {"external": 123}))
+        entry = SimpleNamespace(name="external", load=lambda: register)
+        registry = PluginRegistry()
+        with patch("backend.plugins.registry.entry_points", return_value=[entry]):
+            registry.discover()
+        self.assertEqual(registry.assemble().capabilities["external"], 123)
+
+
+    def test_cancel_when_descendant_holds_output_pipe(self):
+        from backend.contracts.services import ExecutionContext
+        from backend.plugins.runtime import SubprocessRunner
+        import threading
+        context = ExecutionContext(progress=lambda line: context.cancelled.set())
+        command = "import subprocess,sys; subprocess.Popen([sys.executable,'-c','import time;time.sleep(3)']);print('ready')"
+        timer = threading.Timer(1, context.cancelled.set)
+        timer.start()
+        try:
+            with self.assertRaises(InterruptedError):
+                SubprocessRunner().run([sys.executable, "-c", command], context=context)
+        finally:
+            timer.cancel()
