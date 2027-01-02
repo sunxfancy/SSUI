@@ -28,6 +28,13 @@ class ExecutorHeartbeatTest(unittest.IsolatedAsyncioTestCase):
         first = Task(script='first.py', callable='generate')
         second = Task(script='second.py', callable='generate')
         scheduler.add_task(first)
+        self.assertEqual(first.status, TaskStatus.PENDING)
+        self.assertEqual(scheduler.task_queue.qsize(), 1)
+        socket.send.assert_not_called()
+        await scheduler._handle_executor_register('worker')
+        socket.send.assert_awaited_once()
+        self.assertIn('register_response', socket.send.await_args.args[0])
+        self.assertEqual(first.status, TaskStatus.RUNNING)
         scheduler.add_task(second)
         await scheduler._handle_status_update(UpdateStatus(task_id=first.task_id, status=TaskStatus.RUNNING))
         self.assertEqual(scheduler.task_queue.qsize(), 1)
@@ -39,7 +46,7 @@ class ExecutorHeartbeatTest(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0)
         self.assertEqual(second.status, TaskStatus.RUNNING)
         self.assertEqual(scheduler.task_queue.qsize(), 0)
-        self.assertEqual(socket.send.await_count, 2)
+        self.assertEqual(socket.send.await_count, 3)  # registration and two tasks
 
     async def test_inference_does_not_block_communication_loop(self):
         from ss_executor.__main__ import Executor

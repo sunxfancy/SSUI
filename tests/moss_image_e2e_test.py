@@ -35,7 +35,7 @@ class MOSSImageEndToEndTest(unittest.IsolatedAsyncioTestCase):
         self.previous_threads = torch.get_num_threads()
         torch.set_num_threads(1)
         self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.enterContext(patch.dict(os.environ, SSUI_TRUSTED_PROJECTS=str(self.root)))
         self.bundle = create_moss_bundle(self.root / "model")
         (self.root / "ssproject.yaml").write_text("ssui_version: 1.0.0\ndependencies: []\n", encoding="utf-8")
@@ -93,7 +93,7 @@ class MOSSImageEndToEndTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(result, list, result)
         self.assertEqual(result[0]["type"], "image")
         path = Path(result[0]["path"])
-        self.assertEqual(path.parent, self.root / "output")
+        self.assertEqual(path.parent.resolve(), self.root / "output")
         with Image.open(path) as image:
             self.assertEqual(image.format, "PNG")
             self.assertEqual(image.mode, "RGB")
