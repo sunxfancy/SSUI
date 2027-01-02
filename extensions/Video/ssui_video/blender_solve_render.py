@@ -136,6 +136,8 @@ def run(manifest_path):
         scene.render.engine = "CYCLES"
         scene.cycles.device = "CPU"
         scene.cycles.samples = 8
+        # Ubuntu ARM64 builds omit OpenImageDenoise.
+        scene.cycles.use_denoising = False
     else:
         scene.render.engine = "BLENDER_EEVEE"
     scene.render.resolution_x = width
