@@ -4,6 +4,7 @@ version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: dev
     schedule:
       interval: "weekly"
     groups:
@@ -12,10 +13,12 @@ updates:
 
   - package-ecosystem: "npm"
     directory: "/"
+    target-branch: dev
     schedule:
       interval: "weekly"
 
   - package-ecosystem: "pip"
     directory: "/dependencies"
+    target-branch: dev
     schedule:
       interval: "weekly"
