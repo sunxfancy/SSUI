@@ -7,7 +7,7 @@ from threading import Event
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Protocol, Sequence
 
 if TYPE_CHECKING:
-    from ssui.base import Image
+    from backend.contracts.media import Image
 
 
 class InferenceConfig(Protocol):

@@ -185,11 +185,8 @@ def convert_task_return(result, task_script):
             with open(path, "wb") as output:
                 output.write(result._audio)
         elif result._audio is not None:
-            import torchaudio
-            audio = result._audio.detach().cpu() if hasattr(result._audio, "detach") else result._audio
-            if getattr(audio, "ndim", 0) == 1:
-                audio = audio.unsqueeze(0)
-            torchaudio.save(path, audio, result.sample_rate)
+            from backend.util.audio import write_audio
+            write_audio(path, result._audio, result.sample_rate)
         else:
             raise ValueError("Audio result contains neither a path nor audio data")
 
@@ -253,7 +250,10 @@ def convert_task_return(result, task_script):
     return result
 
 class Executor:
-    def __init__(self, scheduler_url: str = None):
+    def __init__(self, scheduler_url: str = None, backend_application=None):
+        from backend.application import create_application
+        self._owns_backend = backend_application is None
+        self.backend_application = create_application() if self._owns_backend else backend_application
         self.scheduler_url = scheduler_url or os.environ.get(
             "SSUI_SCHEDULER_URL", "ws://localhost:5000/"
         )
@@ -317,10 +317,14 @@ class Executor:
                 break
 
     def _execute_task(self, task: Task):
-        # 执行任务
+        from ssui.backend_adapter import backend_scope
+        with backend_scope(self.backend_application):
+            return self._execute_in_scope(task)
+
+    def _execute_in_scope(self, task: Task):
         if not task.use_sandbox:
             raise PermissionError("Executor tasks must use RestrictedPython")
-        loader = SSLoader(use_sandbox=True)
+        loader = SSLoader(use_sandbox=True, backend_application=self.backend_application)
         loader.load(require_script(task.script))
         loader.Execute()
 
@@ -397,7 +401,11 @@ def main():
     import ssui_image
     async def _start():
         executor = Executor()
-        await executor.connect()
+        try:
+            await executor.connect()
+        finally:
+            if executor._owns_backend:
+                executor.backend_application.close()
     asyncio.run(_start())
 
 if __name__ == "__main__":

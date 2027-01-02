@@ -128,3 +128,24 @@ class BackendPluginsTest(unittest.TestCase):
                 SubprocessRunner().run([sys.executable, "-c", command], context=context)
         finally:
             timer.cancel()
+
+    def test_sdk_wire_type_names_remain_compatible(self):
+        from ssui.backend_adapter import public_type_module
+        from ssui.base import Image
+        from backend.contracts.media import Image as BackendImage
+        self.assertIs(Image, BackendImage)
+        self.assertEqual(public_type_module(Image.__module__), "ssui.base")
+        self.assertEqual(public_type_module("backend.plugins.image.SD1"), "ssui_image.SD1")
+
+    def test_sdk_class_accepts_backend_loader_instances(self):
+        from ssui.backend_adapter import _sdk_class
+        class Model:
+            pass
+        cached = Model()
+        adapter = _sdk_class(Model, "example", {"load": staticmethod(lambda: cached)})
+        self.assertIs(adapter.load(), cached)
+        self.assertIsInstance(adapter.load(), adapter)
+        self.assertNotIsInstance(object(), adapter)
+        class Derived(adapter):
+            pass
+        self.assertNotIsInstance(cached, Derived)
